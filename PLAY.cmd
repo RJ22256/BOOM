@@ -249,13 +249,16 @@ call :remember
 :go
 rem ---- the switches of the fast setting, name=value ----
 set "FASTSET="VICTORY_PIPELINE_WAIT_ONCE=1" "VICTORY_PIPELINE_WAIT_BACKLOG=64" "VICTORY_PIPELINE_SLOW_WORKERS=8""
-set "FASTSET=!FASTSET! "VICTORY_TEXTURE_LOOK_ONCE=1" "VICTORY_TEXTURE_READ_AHEAD=1" "VICTORY_STAGING_NO_ZERO=1""
+rem (VICTORY_TEXTURE_LOOK_ONCE left out here: a texture written by a way the
+rem guard cannot see shows older bytes to the second sampling of a frame,
+rem texture.rs; its saving is under a millisecond in ordinary frames.)
+set "FASTSET=!FASTSET! "VICTORY_TEXTURE_READ_AHEAD=1" "VICTORY_STAGING_NO_ZERO=1""
 set "FASTSET=!FASTSET! "VICTORY_SEND_COPIED_FIND=1" "VICTORY_FILES_BUFFERED=1""
 set "FASTSET=!FASTSET! "VICTORY_MEMORY_FRESH=1" "VICTORY_MEMORY_ARENAS_AHEAD=1" "VICTORY_MEMORY_QUIET=1""
 set "FASTSET=!FASTSET! "VICTORY_MEMORY_LAND_SENT=1" "VICTORY_MEMORY_ASK_RUNS=1" "VICTORY_MEMORY_LEAN=1""
 set "FASTSET=!FASTSET! "VICTORY_MEMORY_DIRTY=1" "VICTORY_MEMORY_BUFFER_FAULTS=1" "VICTORY_MEMORY_FAULT_PAGES=40000""
 set "FASTSET=!FASTSET! "VICTORY_REFRESH_PROBE_US=300" "VICTORY_DECLARE_ACROSS_LISTS=1" "VICTORY_REFRESH_PROBE_TEXTURES=1""
-set "FASTSET=!FASTSET! "VICTORY_REFRESH_SPLIT=1" "VICTORY_WAIT_SPLIT=1" "VICTORY_DSTORAGE_STATS=1""
+set "FASTSET=!FASTSET! "VICTORY_REFRESH_SPLIT=1" "VICTORY_WAIT_SPLIT=1""
 set "FASTSET=!FASTSET! "VICTORY_PIPELINE_PIECES=1" "VICTORY_PIPELINE_PIECES_REFUSE_UNTRANSLATED=1" "VICTORY_PIPELINE_PIECES_ONLY=graphics""
 set "FASTSET=!FASTSET! "VICTORY_REFRESH_SET=1" "VICTORY_TITLE_WRITE_RANGE=1" "VICTORY_UNDER_PARTS=1" "VICTORY_SEND_THREAD=1""
 rem The layer's threads a frame waits for, above normal priority: on the
@@ -271,6 +274,12 @@ rem 1,000-1,200 ms a frame, 830-950 once they stopped (run 54). The picture
 rem is the same; not measured is whether the shaders the driver then keeps
 rem are slower on the card. Speed choice 2 (plain) leaves it on.
 set "FASTSET=!FASTSET! "VICTORY_D3D12_BACKGROUND=0""
+rem Command allocators taken anew every 30 s (VICTORY_ALLOCATOR_TRIM=1,
+rem host.rs): an allocator never gives back the most its list ever recorded,
+rem about 2.3 GB of RAM held for the run; with 32 GB a long session otherwise
+rem nears paging, which is a stutter of its own. The old ones go behind the
+rem submissions still running.
+set "FASTSET=!FASTSET! "VICTORY_ALLOCATOR_TRIM=1""
 
 rem ---- this start's switches, name=value (beside the fast ones) ----
 set "MINE="VICTORY_HDR=%C_HDR%" "VICTORY_PIPELINE_SAMPLER_TABLE=1""
@@ -304,6 +313,15 @@ call :want_preload
 set "PRE="
 if "!DO_PRELOAD!"=="1" set "PRE=--preload"
 
+rem ---- the power plan ----
+rem The layer wakes its helper threads at every submission, many times a
+rem frame; a plan that parks cores wakes them late. Only said, not changed.
+set "PLAN="
+for /f "tokens=2 delims=:" %%P in ('powercfg /getactivescheme 2^>nul') do set "PLAN=%%P"
+rem (High performance 8c5e7fda-..., Ultimate performance e9a42b02-...)
+set "PLANNOTE="
+if defined PLAN if "!PLAN:8c5e7fda=!"=="!PLAN!" if "!PLAN:e9a42b02=!"=="!PLAN!" set "PLANNOTE=1"
+
 rem ---- checks for frame generation ----
 if not "%C_FG%"=="none" if not "%C_DLSS%"=="off" call :check_fg
 
@@ -315,6 +333,11 @@ if "!DO_PRELOAD!"=="1" (
   echo The first time this can take a long while ^(the CPU does it: all 20 threads of
   echo the i7-12700KF are used^). Closing this window stops it; what is done is kept,
   echo and the next start goes on from there.
+  echo.
+)
+if defined PLANNOTE (
+  echo NOTE: Windows' power plan is not High or Ultimate performance. For the steadiest
+  echo       frames: Control Panel, Power Options, High performance ^(while you play^).
   echo.
 )
 echo Starting...  F1 settings menu, F3 stats.
@@ -401,6 +424,7 @@ rem size) does not stay on from an earlier start.
   for %%K in (VICTORY_MENU_RES VICTORY_MENU_DLSS VICTORY_MENU_FRAMEGEN VICTORY_MENU_FPS VICTORY_MENU_CONSOLE) do echo %%K=
   for %%K in (VICTORY_HDR VICTORY_DISPLAY_WIDE VICTORY_RT_NATIVE VICTORY_UI_LETTERBOX VICTORY_FULLSCREEN VICTORY_REFLEX VICTORY_PIPELINE_SAMPLER_TABLE) do echo %%K=
   for %%S in (!FASTSET!) do for /f "delims==" %%K in ("%%~S") do echo %%K=
+  for %%K in (VICTORY_TEXTURE_LOOK_ONCE VICTORY_DSTORAGE_STATS) do echo %%K=
 )
 rem (Case-sensitive on purpose: findstr misses lines with /i and several
 rem search strings of different lengths. victory.exe writes the names in capitals.)
