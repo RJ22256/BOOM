@@ -134,6 +134,22 @@ fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
     if skip_rt && named(shaders, b"CS_RaytracingResolve") {
         return Some("shades ray-tracing hits without BVH, left out");
     }
+    // The title's `bvh_skinning` programs (all 30 entry points named `CSComputeSkinning*` in its
+    // shader file) pose every animated mesh, and its motion, once more for the ray-tracing
+    // structures alone; without the structure builder nothing builds those structures, so
+    // nothing reads what they write. The picture's own skinning is other programs
+    // (`CS_PedStandardSkinning*`, `CS_PosOnlyLodSkinning*`, the cloth's
+    // `computeclothSkinning`), and the hair's geometry (`CSGenerateHairVB`, which the sun's
+    // shadow tiles read too) is not named here. From edsuuu/VI-BR-PORT ab4571df and 1556de82
+    // (GPL-3.0-or-later): there they were the largest share of the card's time in a cutscene,
+    // about 6 ms a dispatch, and leaving them out took the opening from 6.8 to 10.9 fps (RTX
+    // 4060 Ti) with the same picture. `VICTORY_RT_SKIN=1` runs them.
+    static SKIP_RT_SKIN: OnceLock<bool> = OnceLock::new();
+    let skip_skin = *SKIP_RT_SKIN
+        .get_or_init(|| !builder_asked() && std::env::var_os("VICTORY_RT_SKIN").is_none_or(|v| v != "1"));
+    if skip_skin && named(shaders, b"CSComputeSkinning") {
+        return Some("poses meshes for the ray-tracing structures only, without the builder, left out");
+    }
     // The screen probes' ray activation runs without the structure builder
     // too: left out, the probes kept stale values and surfaces lit mostly by
     // them took a magenta or violet cast (papers on a wall, irises), at no
