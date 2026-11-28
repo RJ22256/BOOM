@@ -1,0 +1,48 @@
+name: Build victory.exe
+
+# Builds the release victory.exe on GitHub's Windows machines, for players who
+# do not want a Rust toolchain and Visual Studio of their own: Actions, this
+# workflow, "Run workflow", then the run's "victory-build" download. It holds
+# victory.exe, the same file as victory-win10.exe (every build reads the D3D12
+# folder beside it at that file's version, main.rs), and PLAY.cmd. Nothing of
+# the title's or NVIDIA's is in it.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, perf-4070s]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      # The version and components pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --release --locked -p victory
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item target/release/victory.exe out/victory.exe
+          Copy-Item target/release/victory.exe out/victory-win10.exe
+          Copy-Item PLAY.cmd out/PLAY.cmd
+          Get-FileHash out/victory.exe -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: victory-build
+          path: out/
+          if-no-files-found: error

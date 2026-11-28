@@ -1,12 +1,18 @@
 @echo off
-rem VIctory-NVIDIA-RT launcher. Pick resolution, DLSS, frame generation, HDR and more.
+rem VIctory-NVIDIA-RT launcher, tuned for an RTX 4070 SUPER (12 GB) with an
+rem Intel i7-12700KF and 32 GB. Pick resolution, DLSS, frame generation, HDR,
+rem shader pre-compiling and more.
 rem Put this file and victory.exe next to your own game_scarlett_master.exe. ASCII only.
-rem   PLAY.cmd        menu (Enter on the first screen starts with your last choices)
-rem   PLAY.cmd last   start with your last choices, no questions
+rem   PLAY.cmd           menu (Enter on the first screen starts with your last choices)
+rem   PLAY.cmd last      start with your last choices, no questions
+rem   PLAY.cmd preload   pre-compile every shader and pipeline now, then start
 setlocal EnableDelayedExpansion
 set "VX=%~dp0victory.exe"
 set "HOME_V=%LOCALAPPDATA%\victory"
+rem victory.exe keeps everything in VICTORY_HOME when it is set; so does this file.
+if defined VICTORY_HOME set "HOME_V=%VICTORY_HOME%"
 set "LAST=%HOME_V%\launcher-last.cmd"
+set "PROFILE=4070s-2"
 if not exist "%VX%" (
   echo victory.exe not found next to this file: %VX%
   pause & exit /b 1
@@ -16,6 +22,7 @@ if not exist "%~dp0game_scarlett_master.exe" (
   echo Put PLAY.cmd and victory.exe into the folder of your own dump of the game.
   pause & exit /b 1
 )
+if not exist "%HOME_V%" mkdir "%HOME_V%" >nul 2>nul
 
 rem ---- Windows 10: Microsoft's D3D12 Agility SDK ----
 rem Windows 10's own D3D12 stops at shader model 6.5 and the game needs 6.6.
@@ -25,42 +32,56 @@ set "WINBUILD=0"
 for /f "tokens=2 delims=[]" %%V in ('ver') do for /f "tokens=4 delims=. " %%B in ("%%V") do set "WINBUILD=%%B"
 if %WINBUILD% GTR 0 if %WINBUILD% LSS 22000 call :win10
 
-rem ---- defaults (the recommended start) ----
-set "C_CONSOLE=x"
-set "C_RES=1440"
-set "C_WIDE="
-set "C_DLSS=quality"
-set "C_FG=ready"
-set "C_HDR=0"
-set "C_FPS=1000"
-set "C_FAST=1"
-set "C_RT=0"
-set "C_UI=band"
-set "C_WIN=full"
-set "C_REFLEX=boost"
+rem ---- defaults: the RTX 4070 SUPER profile ----
+call :defaults
+set "C_TUNED="
 if exist "%LAST%" call "%LAST%"
+rem Saved choices from before this profile: the speed choices move to the
+rem profile's once, the picture choices (size, window, HDR, interface) stay.
+set "NOTE="
+if not "!C_TUNED!"=="%PROFILE%" (
+  call :tuned
+  call :remember
+  set "NOTE=Speed settings were set to the RTX 4070 SUPER profile (once)."
+)
 
+set "FORCE_PRELOAD=0"
+if /i "%~1"=="preload" set "FORCE_PRELOAD=1" & goto :go
 if /i "%~1"=="last" goto :go
 
+:menu
 cls
 echo ============================================================
-echo   VIctory-NVIDIA-RT
+echo   VIctory-NVIDIA-RT     RTX 4070 SUPER profile
 echo ============================================================
 call :show
+if defined NOTE (
+  echo.
+  echo   !NOTE!
+)
 echo.
 echo   Enter  start with these
 echo   C      change them
+echo   P      pre-compile all shaders and pipelines now, then start
+echo   R      back to the RTX 4070 SUPER settings
 echo.
 set "A="
 set /p A=Choice [Enter]:
+if /i "%A%"=="P" set "FORCE_PRELOAD=1" & goto :go
+if /i "%A%"=="R" (
+  call :defaults
+  call :remember
+  set "NOTE=Back to the RTX 4070 SUPER settings."
+  goto :menu
+)
 if /i not "%A%"=="C" goto :go
 
 rem ---- 1. resolution ----
 cls
-echo 1/10  Resolution (output)
+echo 1/11  Resolution (output)
 echo   1. 2560x1440  16:9                        (recommended)
 echo   2. 1920x1080 rendered, upscaled to 2560x1440
-echo   3. 3840x2160  16:9  (4K)
+echo   3. 3840x2160  16:9  (4K; too heavy for a 12 GB card with frame generation)
 echo   4. 5120x1440  32:9  super ultrawide
 echo   5. 3440x1440  21:9  ultrawide
 echo   6. other width, 1440 high (2560 to 7680, in steps of 8)
@@ -82,7 +103,7 @@ if "%A%"=="6" set "C_WIDE=!C_W!x1440"
 
 rem ---- 2. window ----
 cls
-echo 2/10  Window
+echo 2/11  Window
 echo   1. Fullscreen, no border   (recommended; fills the whole screen)
 echo   2. In a window
 set "A="
@@ -92,53 +113,57 @@ if "%A%"=="2" set "C_WIN=window"
 
 rem ---- 3. console profile ----
 cls
-echo 3/10  Console profile
+echo 3/11  Console profile
 echo   1. Series X   (default: the full-detail profile)
-echo   2. Series S   (only for weaker cards: 1280x720 inside, much softer)
+echo   2. Series S   (1280x720 inside, much softer; try it only if Series X stays below 25 fps)
 set "A="
 set /p A=Choice [1]:
 set "C_CONSOLE=x"
 if "%A%"=="2" set "C_CONSOLE=s"
 
-rem ---- 3. DLSS ----
+rem ---- 4. DLSS ----
+rem Balanced on the 12 GB card: in towns the CPU sets the frame rate either
+rem way, but on open water the card does (about 21 fps at Quality on a 4070
+rem SUPER), and frame generation needs some of the card's time and memory too.
 cls
-echo 4/10  DLSS upscaling
-echo   1. Quality       (recommended)
-echo   2. Balanced
-echo   3. Performance
+echo 4/11  DLSS upscaling
+echo   1. Quality       (sharper; a little slower on open water)
+echo   2. Balanced      (recommended for the RTX 4070 SUPER)
+echo   3. Performance   (fastest on the card)
 echo   4. DLAA          (native resolution, best looking, slowest)
-echo   5. Off           (the game's own upscaling)
+echo   5. Off           (the game's own upscaling; no frame generation then)
 set "A="
-set /p A=Choice [1]:
-set "C_DLSS=quality"
-if "%A%"=="2" set "C_DLSS=balanced"
+set /p A=Choice [2]:
+set "C_DLSS=balanced"
+if "%A%"=="1" set "C_DLSS=quality"
 if "%A%"=="3" set "C_DLSS=performance"
 if "%A%"=="4" set "C_DLSS=dlaa"
 if "%A%"=="5" set "C_DLSS=off"
 
-rem ---- 4. frame generation ----
+rem ---- 5. frame generation ----
+rem Off by default in this profile: the frames counted are the ones rendered.
+rem Wanted anyway, on from the start is better than switched on later in F1:
+rem on from the start the layer keeps a fifth of the card's memory free for it
+rem (80 percent texture room); switched on later on a full 12 GB card it can
+rem run past the budget and unevenly (README, "Frame generation needs room").
 cls
-echo 5/10  DLSS frame generation   (needs DLSS on; RTX 40 or later; 3x-6x need an RTX 50)
-echo   1. Ready, off   (switch it on in the F1 menu while playing; recommended)
-echo   2. 2x
-echo   3. 3x
-echo   4. 4x
-echo   5. 5x
-echo   6. 6x
-echo   7. Not loaded at all   (a little more memory for textures)
+echo 5/11  DLSS frame generation   (needs DLSS on; the RTX 4070 SUPER does 2x, 3x-6x need an RTX 50)
+echo   1. Ready, off   (recommended: real frames only; F1 can switch it on)
+echo   2. 2x, on from the start   (about twice the frames shown, a little more input lag)
+echo   3. Not loaded at all   (a little more memory for textures)
+echo   4. 3x   (RTX 50 only)
+echo   5. 4x   (RTX 50 only)
 set "A="
 set /p A=Choice [1]:
 set "C_FG=ready"
 if "%A%"=="2" set "C_FG=2"
-if "%A%"=="3" set "C_FG=3"
-if "%A%"=="4" set "C_FG=4"
-if "%A%"=="5" set "C_FG=5"
-if "%A%"=="6" set "C_FG=6"
-if "%A%"=="7" set "C_FG=none"
+if "%A%"=="3" set "C_FG=none"
+if "%A%"=="4" set "C_FG=3"
+if "%A%"=="5" set "C_FG=4"
 
-rem ---- reflex ----
+rem ---- 6. reflex ----
 cls
-echo 6/10  NVIDIA Reflex   (lower input lag; always on with frame generation)
+echo 6/11  NVIDIA Reflex   (lower input lag; always on with frame generation)
 echo   1. On + boost   (recommended)
 echo   2. On
 echo   3. Off          (frame generation still turns it on)
@@ -148,9 +173,9 @@ set "C_REFLEX=boost"
 if "%A%"=="2" set "C_REFLEX=on"
 if "%A%"=="3" set "C_REFLEX=off"
 
-rem ---- 5. HDR ----
+rem ---- 7. HDR ----
 cls
-echo 7/10  HDR10   (turn Windows HDR on first)
+echo 7/11  HDR10   (turn Windows HDR on first)
 echo   1. Off
 echo   2. On
 set "A="
@@ -158,27 +183,30 @@ set /p A=Choice [1]:
 set "C_HDR=0"
 if "%A%"=="2" set "C_HDR=1"
 
-rem ---- 6. frame rate cap ----
+rem ---- 8. frame rate cap ----
+rem 30 is the title's own frame interval: frames then start every 33.3 ms, so
+rem time the layer has to spare in a light frame is not spent racing ahead and
+rem the frame times stay even.
 cls
-echo 8/10  Frame rate cap
-echo   1. None        (recommended)
-echo   2. 30   (the game's own rate)
+echo 8/11  Frame rate cap   (frames rendered; frame generation shows twice as many)
+echo   1. 30   (recommended: the game's own rate, the steadiest)
+echo   2. None
 echo   3. 60
 echo   4. 120
 echo   5. 144
 echo   6. other
 set "A="
 set /p A=Choice [1]:
-set "C_FPS=1000"
-if "%A%"=="2" set "C_FPS=30"
+set "C_FPS=30"
+if "%A%"=="2" set "C_FPS=1000"
 if "%A%"=="3" set "C_FPS=60"
 if "%A%"=="4" set "C_FPS=120"
 if "%A%"=="5" set "C_FPS=144"
 if "%A%"=="6" set /p C_FPS=Frames a second, 1 to 1000:
 
-rem ---- 7. interface on wide screens ----
+rem ---- 9. interface on wide screens ----
 cls
-echo 9/10  Menus and interface on ultrawide screens   (16:9 screens: no difference)
+echo 9/11  Menus and interface on ultrawide screens   (16:9 screens: no difference)
 echo   1. Kept 16:9 in the middle, black bars   (recommended)
 echo   2. Stretched over the whole width
 set "A="
@@ -186,68 +214,113 @@ set /p A=Choice [1]:
 set "C_UI=band"
 if "%A%"=="2" set "C_UI=stretch"
 
-rem ---- 8. speed and experiments ----
+rem ---- 10. speed and experiments ----
 cls
-echo 10/10  Speed settings
+echo 10/11  Speed settings
 echo   1. Fast: pipelines from pieces, parallel submitting thread   (recommended)
 echo   2. Plain: the official release's settings only
-echo   3. Fast + the game's own ray tracing   (EXPERIMENTAL: works, but 5-8 fps)
+echo   3. Fast + the game's own ray tracing   (EXPERIMENTAL: 5-8 fps on an RTX 5090, less here)
 set "A="
 set /p A=Choice [1]:
 set "C_FAST=1" & set "C_RT=0"
 if "%A%"=="2" set "C_FAST=0"
 if "%A%"=="3" set "C_RT=1"
 
-rem ---- remember the choices ----
-if not exist "%HOME_V%" mkdir "%HOME_V%" >nul 2>nul
-(
-  echo set "C_CONSOLE=%C_CONSOLE%"
-  echo set "C_RES=%C_RES%"
-  echo set "C_WIDE=%C_WIDE%"
-  echo set "C_DLSS=%C_DLSS%"
-  echo set "C_FG=%C_FG%"
-  echo set "C_HDR=%C_HDR%"
-  echo set "C_FPS=%C_FPS%"
-  echo set "C_FAST=%C_FAST%"
-  echo set "C_RT=%C_RT%"
-  echo set "C_UI=%C_UI%"
-  echo set "C_WIN=%C_WIN%"
-  echo set "C_REFLEX=%C_REFLEX%"
-) > "%LAST%" 2>nul
+rem ---- 11. shader pre-compiling ----
+cls
+echo 11/11  Shader pre-compiling before the game starts
+echo   Every shader of the game is translated and the pipelines from earlier runs
+echo   are built before the game window opens, so it does not stutter while you play.
+echo   1. Automatic   (recommended: when victory.exe, the NVIDIA driver or these
+echo                   settings changed, or the game recorded many new pipelines)
+echo   2. Every start (slow to start)
+echo   3. Never       (the game compiles while you play, and stutters)
+set "A="
+set /p A=Choice [1]:
+set "C_PRELOAD=auto"
+if "%A%"=="2" set "C_PRELOAD=always"
+if "%A%"=="3" set "C_PRELOAD=off"
+
+call :remember
 
 :go
+rem ---- the switches of the fast setting, name=value ----
+set "FASTSET="VICTORY_PIPELINE_WAIT_ONCE=1" "VICTORY_PIPELINE_WAIT_BACKLOG=64" "VICTORY_PIPELINE_SLOW_WORKERS=8""
+set "FASTSET=!FASTSET! "VICTORY_TEXTURE_LOOK_ONCE=1" "VICTORY_TEXTURE_READ_AHEAD=1" "VICTORY_STAGING_NO_ZERO=1""
+set "FASTSET=!FASTSET! "VICTORY_SEND_COPIED_FIND=1" "VICTORY_FILES_BUFFERED=1""
+set "FASTSET=!FASTSET! "VICTORY_MEMORY_FRESH=1" "VICTORY_MEMORY_ARENAS_AHEAD=1" "VICTORY_MEMORY_QUIET=1""
+set "FASTSET=!FASTSET! "VICTORY_MEMORY_LAND_SENT=1" "VICTORY_MEMORY_ASK_RUNS=1" "VICTORY_MEMORY_LEAN=1""
+set "FASTSET=!FASTSET! "VICTORY_MEMORY_DIRTY=1" "VICTORY_MEMORY_BUFFER_FAULTS=1" "VICTORY_MEMORY_FAULT_PAGES=40000""
+set "FASTSET=!FASTSET! "VICTORY_REFRESH_PROBE_US=300" "VICTORY_DECLARE_ACROSS_LISTS=1" "VICTORY_REFRESH_PROBE_TEXTURES=1""
+set "FASTSET=!FASTSET! "VICTORY_REFRESH_SPLIT=1" "VICTORY_WAIT_SPLIT=1" "VICTORY_DSTORAGE_STATS=1""
+set "FASTSET=!FASTSET! "VICTORY_PIPELINE_PIECES=1" "VICTORY_PIPELINE_PIECES_REFUSE_UNTRANSLATED=1" "VICTORY_PIPELINE_PIECES_ONLY=graphics""
+set "FASTSET=!FASTSET! "VICTORY_REFRESH_SET=1" "VICTORY_TITLE_WRITE_RANGE=1" "VICTORY_UNDER_PARTS=1" "VICTORY_SEND_THREAD=1""
+rem The layer's threads a frame waits for, above normal priority: on the
+rem 12700KF the title's own threads otherwise hold the cores while they wait
+rem (cores.rs; foxhound measured a cutscene's worst second 74.8 -> 63.8 ms).
+rem Newer builds set it themselves; rt-test-11's exe reads it but does not.
+set "FASTSET=!FASTSET! "VICTORY_HELPER_PRIORITY=1""
+
+rem ---- this start's switches, name=value (beside the fast ones) ----
+set "MINE="VICTORY_HDR=%C_HDR%" "VICTORY_PIPELINE_SAMPLER_TABLE=1""
+if not "%C_WIDE%"=="" set "MINE=!MINE! "VICTORY_DISPLAY_WIDE=%C_WIDE%""
+if "%C_UI%"=="stretch" set "MINE=!MINE! "VICTORY_UI_LETTERBOX=0""
+if not "%C_REFLEX%"=="off" set "MINE=!MINE! "VICTORY_REFLEX=%C_REFLEX%""
+if "%C_WIN%"=="full" (set "MINE=!MINE! "VICTORY_FULLSCREEN=1"") else (set "MINE=!MINE! "VICTORY_FULLSCREEN=0"")
+if "%C_RT%"=="1" set "MINE=!MINE! "VICTORY_RT_NATIVE=1""
+if "%C_FAST%"=="1" set "MINE=!MINE! !FASTSET!"
+
 rem ---- build the command ----
 set "ARGS=--res %C_RES% --dlss %C_DLSS% --fps %C_FPS%"
 if "%C_CONSOLE%"=="s" set "ARGS=!ARGS! --series-s"
 if "%C_FG%"=="none" set "ARGS=!ARGS! --no-framegen-ready"
 if not "%C_FG%"=="ready" if not "%C_FG%"=="none" set "ARGS=!ARGS! --framegen %C_FG%"
-if not "%C_WIDE%"=="" set "ARGS=!ARGS! --set VICTORY_DISPLAY_WIDE=%C_WIDE%"
-set "ARGS=!ARGS! --set VICTORY_HDR=%C_HDR%"
-if "%C_UI%"=="stretch" set "ARGS=!ARGS! --set VICTORY_UI_LETTERBOX=0"
-if not "%C_REFLEX%"=="off" set "ARGS=!ARGS! --set VICTORY_REFLEX=%C_REFLEX%"
-if "%C_WIN%"=="full" (set "ARGS=!ARGS! --set VICTORY_FULLSCREEN=1") else (set "ARGS=!ARGS! --set VICTORY_FULLSCREEN=0")
-if "%C_RT%"=="1" set "ARGS=!ARGS! --set VICTORY_RT_NATIVE=1"
-rem the official release's loading fix, always
-set "ARGS=!ARGS! --set VICTORY_PIPELINE_SAMPLER_TABLE=1"
-if "%C_FAST%"=="1" call :fast
+for %%S in (!MINE!) do set "ARGS=!ARGS! --set %%~S"
 
-rem The F1 menu saves its own resolution, DLSS, frame generation and frame
-rem rate choices, and those would win over this launcher's: drop them, keep
-rem every other F1 choice.
-set "SETS=%HOME_V%\victory-settings.txt"
-if exist "%SETS%" (
-  findstr /v /b /i /c:"VICTORY_MENU_RES=" /c:"VICTORY_MENU_DLSS=" /c:"VICTORY_MENU_FRAMEGEN=" /c:"VICTORY_MENU_FPS=" /c:"VICTORY_MENU_CONSOLE=" /c:"VICTORY_HDR=" /c:"VICTORY_DISPLAY_WIDE=" /c:"VICTORY_RT_NATIVE=" /c:"VICTORY_UI_LETTERBOX=" /c:"VICTORY_FULLSCREEN=" /c:"VICTORY_REFLEX=" "%SETS%" > "%SETS%.tmp" 2>nul
-  if exist "%SETS%.tmp" move /y "%SETS%.tmp" "%SETS%" >nul
-)
+rem ---- the settings file every start reads ----
+rem victory.exe applies victory-settings.txt at every start, also when it starts
+rem the game again by itself (the first start of a new victory.exe restarts
+rem once, 30 s in, and the F1 menu's SAVE AND RESTART). Those restarts carry
+rem none of this file's --set switches or choices: the launcher used to drop
+rem its choices from the settings file, so the run after the restart had stock
+rem settings (Quality, no fast switches, no sampler-table fix). The choices go
+rem into the file now, so every start of the game has them. Every other F1
+rem choice in the file is kept.
+call :write_settings
+
+rem ---- shader pre-compiling ----
+call :want_preload
+set "PRE="
+if "!DO_PRELOAD!"=="1" set "PRE=--preload"
+
+rem ---- checks for frame generation ----
+if not "%C_FG%"=="none" if not "%C_DLSS%"=="off" call :check_fg
 
 echo.
 call :show
 echo.
+if "!DO_PRELOAD!"=="1" (
+  echo Pre-compiling shaders first: !WHY!
+  echo The first time this can take a long while ^(the CPU does it: all 20 threads of
+  echo the i7-12700KF are used^). Closing this window stops it; what is done is kept,
+  echo and the next start goes on from there.
+  echo.
+)
 echo Starting...  F1 settings menu, F3 stats.
 rem a crash leaves crash-<run>.log and crash-<run>.dmp next to this file
 set "BEFORE="
 for /f "delims=" %%F in ('dir /b /o-d "%~dp0crash-*.log" 2^>nul') do if not defined BEFORE set "BEFORE=%%F"
-"%VX%" play !ARGS!
+"%VX%" play !PRE! !ARGS!
+rem Marked only once victory.exe came back: the pre-compile ran to its end
+rem (closing the window ends this file too, and the next start does it
+rem again). It is not done again until the build, the driver, the speed
+rem settings or the recorded pipelines change.
+if "!DO_PRELOAD!"=="1" (
+  > "%HOME_V%\launcher-preloaded.cmd" (
+    echo set "P_KEY=!PKEY!"
+    echo set "P_BOOKKB=!BOOKKB!"
+  )
+)
 set "AFTER="
 for /f "delims=" %%F in ('dir /b /o-d "%~dp0crash-*.log" 2^>nul') do if not defined AFTER set "AFTER=%%F"
 if defined AFTER if not "!AFTER!"=="!BEFORE!" (
@@ -261,17 +334,159 @@ if defined AFTER if not "!AFTER!"=="!BEFORE!" (
 endlocal
 exit /b 0
 
-:fast
-set "ARGS=!ARGS! --set VICTORY_PIPELINE_WAIT_ONCE=1 --set VICTORY_PIPELINE_WAIT_BACKLOG=64 --set VICTORY_PIPELINE_SLOW_WORKERS=8"
-set "ARGS=!ARGS! --set VICTORY_TEXTURE_LOOK_ONCE=1 --set VICTORY_TEXTURE_READ_AHEAD=1 --set VICTORY_STAGING_NO_ZERO=1"
-set "ARGS=!ARGS! --set VICTORY_SEND_COPIED_FIND=1 --set VICTORY_FILES_BUFFERED=1"
-set "ARGS=!ARGS! --set VICTORY_MEMORY_FRESH=1 --set VICTORY_MEMORY_ARENAS_AHEAD=1 --set VICTORY_MEMORY_QUIET=1"
-set "ARGS=!ARGS! --set VICTORY_MEMORY_LAND_SENT=1 --set VICTORY_MEMORY_ASK_RUNS=1 --set VICTORY_MEMORY_LEAN=1"
-set "ARGS=!ARGS! --set VICTORY_MEMORY_DIRTY=1 --set VICTORY_MEMORY_BUFFER_FAULTS=1 --set VICTORY_MEMORY_FAULT_PAGES=40000"
-set "ARGS=!ARGS! --set VICTORY_REFRESH_PROBE_US=300 --set VICTORY_DECLARE_ACROSS_LISTS=1 --set VICTORY_REFRESH_PROBE_TEXTURES=1"
-set "ARGS=!ARGS! --set VICTORY_REFRESH_SPLIT=1 --set VICTORY_WAIT_SPLIT=1 --set VICTORY_DSTORAGE_STATS=1"
-set "ARGS=!ARGS! --set VICTORY_PIPELINE_PIECES=1 --set VICTORY_PIPELINE_PIECES_REFUSE_UNTRANSLATED=1 --set VICTORY_PIPELINE_PIECES_ONLY=graphics"
-set "ARGS=!ARGS! --set VICTORY_REFRESH_SET=1 --set VICTORY_TITLE_WRITE_RANGE=1 --set VICTORY_UNDER_PARTS=1 --set VICTORY_SEND_THREAD=1"
+rem ===================================================================
+
+:defaults
+rem the whole RTX 4070 SUPER profile
+set "C_CONSOLE=x"
+set "C_RES=1440"
+set "C_WIDE="
+set "C_HDR=0"
+set "C_UI=band"
+set "C_WIN=full"
+call :tuned
+exit /b 0
+
+:tuned
+rem the speed part of the profile: DLSS Balanced, frame generation ready but
+rem off (real frames only), the 30 cap, Reflex with boost, the fast switches,
+rem no ray tracing, shader pre-compiling when needed
+set "C_DLSS=balanced"
+set "C_FG=ready"
+set "C_FPS=30"
+set "C_REFLEX=boost"
+set "C_FAST=1"
+set "C_RT=0"
+set "C_PRELOAD=auto"
+set "C_TUNED=%PROFILE%"
+exit /b 0
+
+:remember
+(
+  echo set "C_CONSOLE=%C_CONSOLE%"
+  echo set "C_RES=%C_RES%"
+  echo set "C_WIDE=%C_WIDE%"
+  echo set "C_DLSS=%C_DLSS%"
+  echo set "C_FG=%C_FG%"
+  echo set "C_HDR=%C_HDR%"
+  echo set "C_FPS=%C_FPS%"
+  echo set "C_FAST=%C_FAST%"
+  echo set "C_RT=%C_RT%"
+  echo set "C_UI=%C_UI%"
+  echo set "C_WIN=%C_WIN%"
+  echo set "C_REFLEX=%C_REFLEX%"
+  echo set "C_PRELOAD=%C_PRELOAD%"
+  echo set "C_TUNED=%C_TUNED%"
+) > "%LAST%" 2>nul
+exit /b 0
+
+:write_settings
+set "SETS=%HOME_V%\victory-settings.txt"
+set "KEYS=%HOME_V%\launcher-keys.tmp"
+rem Every key this launcher decides, as "NAME=" line starts: removed from the
+rem file first, so a switch that is off now (plain speed, Reflex off, no wide
+rem size) does not stay on from an earlier start.
+> "%KEYS%" (
+  for %%K in (VICTORY_MENU_RES VICTORY_MENU_DLSS VICTORY_MENU_FRAMEGEN VICTORY_MENU_FPS VICTORY_MENU_CONSOLE) do echo %%K=
+  for %%K in (VICTORY_HDR VICTORY_DISPLAY_WIDE VICTORY_RT_NATIVE VICTORY_UI_LETTERBOX VICTORY_FULLSCREEN VICTORY_REFLEX VICTORY_PIPELINE_SAMPLER_TABLE) do echo %%K=
+  for %%S in (!FASTSET!) do for /f "delims==" %%K in ("%%~S") do echo %%K=
+)
+rem (Case-sensitive on purpose: findstr misses lines with /i and several
+rem search strings of different lengths. victory.exe writes the names in capitals.)
+if exist "%SETS%" (
+  findstr /v /b /l /g:"%KEYS%" "%SETS%" > "%SETS%.tmp" 2>nul
+) else (
+  > "%SETS%.tmp" echo # Saved by the F1 menu; applied over the play settings at every start ^(an empty value: unset^).
+)
+set "M_CONSOLE=series-x"
+if "%C_CONSOLE%"=="s" set "M_CONSOLE=series-s"
+set "M_FG=0"
+if not "%C_FG%"=="ready" if not "%C_FG%"=="none" set "M_FG=%C_FG%"
+>> "%SETS%.tmp" (
+  echo VICTORY_MENU_CONSOLE=!M_CONSOLE!
+  echo VICTORY_MENU_RES=%C_RES%
+  echo VICTORY_MENU_DLSS=%C_DLSS%
+  echo VICTORY_MENU_FRAMEGEN=!M_FG!
+  echo VICTORY_MENU_FPS=%C_FPS%
+  for %%S in (!MINE!) do echo %%~S
+)
+move /y "%SETS%.tmp" "%SETS%" >nul
+del "%KEYS%" >nul 2>nul
+exit /b 0
+
+:want_preload
+rem Sets DO_PRELOAD (1: victory.exe play --preload) and WHY.
+rem victory.exe's preload translates every shader of the game into the shader
+rem cache, builds every pipeline the game made in earlier runs
+rem (known-pipelines.bin, written by every run) in child processes, and puts
+rem those it needs while loading into the pipeline library. It runs with this
+rem start's settings, as the translations depend on them.
+set "DO_PRELOAD=0"
+set "WHY="
+rem the key: this victory.exe's bytes, the NVIDIA driver, and the settings
+rem that change what is translated and built
+set "XHASH="
+for /f "skip=1 delims=" %%H in ('certutil -hashfile "%VX%" SHA256 2^>nul') do if not defined XHASH set "XHASH=%%H"
+if defined XHASH set "XHASH=!XHASH: =!"
+set "DRV=unknown"
+for /f "delims=" %%D in ('nvidia-smi --query-gpu^=driver_version --format^=csv^,noheader 2^>nul') do if "!DRV!"=="unknown" set "DRV=%%D"
+set "DRV=!DRV: =!"
+set "PKEY=!XHASH!-!DRV!-%C_CONSOLE%%C_FAST%%C_RT%"
+rem the pipelines recorded so far, in KB
+set "CACHE=%HOME_V%\cache"
+if defined VICTORY_CACHE_DIR set "CACHE=%VICTORY_CACHE_DIR%"
+set "BZ="
+for /f "delims=" %%F in ('dir /s /b "%CACHE%\known-pipelines.bin" 2^>nul') do set "BZ=%%~zF"
+set "BOOKKB=0"
+if defined BZ set "BOOKKB=!BZ:~0,-3!"
+if "!BOOKKB!"=="" set "BOOKKB=0"
+if "%FORCE_PRELOAD%"=="1" (
+  set "DO_PRELOAD=1"
+  set "WHY=asked for."
+  exit /b 0
+)
+if /i "%C_PRELOAD%"=="off" exit /b 0
+if /i "%C_PRELOAD%"=="always" (
+  set "DO_PRELOAD=1"
+  set "WHY=set to every start."
+  exit /b 0
+)
+set "P_KEY="
+set "P_BOOKKB=0"
+if exist "%HOME_V%\launcher-preloaded.cmd" call "%HOME_V%\launcher-preloaded.cmd"
+if not "!P_KEY!"=="!PKEY!" (
+  set "DO_PRELOAD=1"
+  set "WHY=a new victory.exe, a new NVIDIA driver, or other speed settings."
+  exit /b 0
+)
+rem The game recorded a tenth more pipelines (and at least 512 KB) since the
+rem last pre-compile: after the first sessions of a new build, or new places.
+set /a "GROWN=P_BOOKKB + P_BOOKKB / 10 + 512" 2>nul
+if !BOOKKB! GTR !GROWN! (
+  set "DO_PRELOAD=1"
+  set "WHY=the game recorded new pipelines since the last time."
+)
+exit /b 0
+
+:check_fg
+rem DLSS frame generation wants hardware-accelerated GPU scheduling.
+set "HAGS="
+for /f "tokens=3" %%V in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" /v HwSchMode 2^>nul ^| findstr /i HwSchMode') do set "HAGS=%%V"
+if not "!HAGS!"=="0x2" (
+  echo.
+  echo NOTE: hardware-accelerated GPU scheduling looks off. DLSS frame generation needs it:
+  echo       Windows Settings, System, Display, Graphics, Default graphics settings, on,
+  echo       then restart the PC.
+)
+rem 3x and more need an RTX 50.
+if "%C_FG%"=="2" exit /b 0
+if "%C_FG%"=="ready" exit /b 0
+set "GPU=unknown"
+for /f "delims=" %%G in ('nvidia-smi --query-gpu^=name --format^=csv^,noheader 2^>nul') do if "!GPU!"=="unknown" set "GPU=%%G"
+if "!GPU:RTX 50=!"=="!GPU!" (
+  echo.
+  echo NOTE: %C_FG%x frame generation needs an RTX 50 card ^(this one: !GPU!^). The RTX 4070 SUPER does 2x.
+)
 exit /b 0
 
 :show
@@ -281,9 +496,10 @@ if "%C_RES%"=="1080to1440" set "S_RES=1920x1080 upscaled to 2560x1440"
 if "%C_RES%"=="4k" set "S_RES=3840x2160"
 if "%C_RES%"=="wide" set "S_RES=5120x1440 (32:9)"
 if not "%C_WIDE%"=="" set "S_RES=%C_WIDE%"
-set "S_FG=%C_FG%x"
+set "S_FG=%C_FG%x, on from the start"
 if "%C_FG%"=="ready" set "S_FG=ready, switch on in F1"
 if "%C_FG%"=="none" set "S_FG=not loaded"
+if "%C_DLSS%"=="off" set "S_FG=off (needs DLSS)"
 set "S_FPS=%C_FPS%"
 if "%C_FPS%"=="1000" set "S_FPS=none"
 set "S_REFLEX=on + boost"
@@ -298,6 +514,9 @@ set "S_WIN=fullscreen, no border"
 if "%C_WIN%"=="window" set "S_WIN=in a window"
 set "S_UI=16:9 in the middle"
 if "%C_UI%"=="stretch" set "S_UI=stretched"
+set "S_PRE=automatic, when needed"
+if /i "%C_PRELOAD%"=="always" set "S_PRE=every start"
+if /i "%C_PRELOAD%"=="off" set "S_PRE=never"
 echo   Resolution      !S_RES!
 echo   Window          !S_WIN!
 if /i "%C_CONSOLE%"=="s" (echo   Console         Series S) else (echo   Console         Series X)
@@ -308,6 +527,7 @@ echo   HDR10           !S_HDR!
 echo   Frame cap       !S_FPS!
 echo   Wide interface  !S_UI!
 echo   Speed           !S_SPEED!
+echo   Pre-compiling   !S_PRE!
 exit /b 0
 
 :win10
