@@ -48,6 +48,13 @@ jobs:
       - name: Package (Windows heap)
         shell: pwsh
         run: Copy-Item target-heap/release/victory.exe out/victory-heap.exe
+      # A diagnostics build (copy statistics, timelines, VICTORY_COPY_MODE): runs a
+      # little slower, for measuring only. PLAY.cmd diag / diag-plain start it.
+      - name: Build (diagnostics)
+        run: cargo build --release --locked -p victory --features diagnostics --target-dir target-diag
+      - name: Package (diagnostics)
+        shell: pwsh
+        run: Copy-Item target-diag/release/victory.exe out/victory-diag.exe
       - uses: actions/upload-artifact@v4
         with:
           name: victory-build

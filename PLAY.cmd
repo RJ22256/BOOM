@@ -6,6 +6,9 @@ rem Put this file and victory.exe next to your own game_scarlett_master.exe. ASC
 rem   PLAY.cmd           menu (Enter on the first screen starts with your last choices)
 rem   PLAY.cmd last      start with your last choices, no questions
 rem   PLAY.cmd preload   pre-compile every shader and pipeline now, then start
+rem   PLAY.cmd diag      your last choices with victory-diag.exe (measuring)
+rem   PLAY.cmd diag-plain  the same, title memory copied without the page
+rem                      guard: for timing only, it can crash
 setlocal EnableDelayedExpansion
 set "VX=%~dp0victory.exe"
 set "HOME_V=%LOCALAPPDATA%\victory"
@@ -46,7 +49,27 @@ if not "!C_TUNED!"=="%PROFILE%" (
 )
 
 set "FORCE_PRELOAD=0"
+set "DIAGSET="
+set "DIAGRUN="
 if /i "%~1"=="preload" set "FORCE_PRELOAD=1" & goto :go
+if /i "%~1"=="diag-plain" set "DIAGSET=--set VICTORY_COPY_MODE=plain"
+if /i "%~1"=="diag" set "DIAGRUN=1"
+if /i "%~1"=="diag-plain" set "DIAGRUN=1"
+if not defined DIAGRUN goto :nodiag
+rem The diagnostics build, measuring only: its own pre-compile key would flip
+rem the normal one, so no pre-compile (the shaders are translated already).
+rem VICTORY_COPY_MODE goes on the command line only, never into the
+rem settings file, so the next normal start does not have it.
+if not exist "%~dp0victory-diag.exe" (
+  echo victory-diag.exe not found next to this file.
+  pause
+  exit /b 1
+)
+set "VX=%~dp0victory-diag.exe"
+set "C_PRELOAD=off"
+echo Diagnostics build !DIAGSET!
+goto :go
+:nodiag
 if /i "%~1"=="last" goto :go
 
 :menu
@@ -380,7 +403,7 @@ echo Starting...  F1 settings menu, F3 stats.
 rem a crash leaves crash-<run>.log and crash-<run>.dmp next to this file
 set "BEFORE="
 for /f "delims=" %%F in ('dir /b /o-d "%~dp0crash-*.log" 2^>nul') do if not defined BEFORE set "BEFORE=%%F"
-"%VX%" play !PRE! !ARGS!
+"%VX%" play !PRE! !ARGS! !DIAGSET!
 rem Marked only once victory.exe came back: the pre-compile ran to its end
 rem (closing the window ends this file too, and the next start does it
 rem again). It is not done again until the build, the driver, the speed
