@@ -289,14 +289,11 @@ rem 12700KF the title's own threads otherwise hold the cores while they wait
 rem (cores.rs; foxhound measured a cutscene's worst second 74.8 -> 63.8 ms).
 rem Newer builds set it themselves; rt-test-11's exe reads it but does not.
 set "FASTSET=!FASTSET! "VICTORY_HELPER_PRIORITY=1""
-rem The driver's background recompiling off (VICTORY_D3D12_BACKGROUND=0,
-rem host.rs): for minutes after pipelines are made or loaded (every start,
-rem since the pre-compile loads them all) the "D3D Background Thread"s took
-rem processors the CPU-bound frame needs; while they ran the same shot took
-rem 1,000-1,200 ms a frame, 830-950 once they stopped (run 54). The picture
-rem is the same; not measured is whether the shaders the driver then keeps
-rem are slower on the card. Speed choice 2 (plain) leaves it on.
-set "FASTSET=!FASTSET! "VICTORY_D3D12_BACKGROUND=0""
+rem (VICTORY_D3D12_BACKGROUND=0 left out again: with it, a run on an RTX 4070
+rem SUPER, 28 Nov, had the card busy 30-55 ms a frame in the Series S
+rem profile at DLSS Performance; whether the shaders the driver keeps without
+rem its background work are the slower ones was never measured, and on is
+rem what the driver does by default.)
 rem Command allocators taken anew every 30 s (VICTORY_ALLOCATOR_TRIM=1,
 rem host.rs): an allocator never gives back the most its list ever recorded,
 rem about 2.3 GB of RAM held for the run; with 32 GB a long session otherwise
@@ -465,7 +462,7 @@ rem size) does not stay on from an earlier start.
   for %%K in (VICTORY_MENU_RES VICTORY_MENU_DLSS VICTORY_MENU_FRAMEGEN VICTORY_MENU_FPS VICTORY_MENU_CONSOLE) do echo %%K=
   for %%K in (VICTORY_HDR VICTORY_DISPLAY_WIDE VICTORY_RT_NATIVE VICTORY_UI_LETTERBOX VICTORY_FULLSCREEN VICTORY_REFLEX VICTORY_PIPELINE_SAMPLER_TABLE VICTORY_MFG_UNLOCKER) do echo %%K=
   for %%S in (!FASTSET!) do for /f "delims==" %%K in ("%%~S") do echo %%K=
-  for %%K in (VICTORY_TEXTURE_LOOK_ONCE VICTORY_DSTORAGE_STATS) do echo %%K=
+  for %%K in (VICTORY_TEXTURE_LOOK_ONCE VICTORY_DSTORAGE_STATS VICTORY_D3D12_BACKGROUND) do echo %%K=
 )
 rem (Case-sensitive on purpose: findstr misses lines with /i and several
 rem search strings of different lengths. victory.exe writes the names in capitals.)
