@@ -12,7 +12,7 @@ set "HOME_V=%LOCALAPPDATA%\victory"
 rem victory.exe keeps everything in VICTORY_HOME when it is set; so does this file.
 if defined VICTORY_HOME set "HOME_V=%VICTORY_HOME%"
 set "LAST=%HOME_V%\launcher-last.cmd"
-set "PROFILE=4070s-2"
+set "PROFILE=4070s-3"
 if not exist "%VX%" (
   echo victory.exe not found next to this file: %VX%
   pause & exit /b 1
@@ -141,23 +141,26 @@ if "%A%"=="4" set "C_DLSS=dlaa"
 if "%A%"=="5" set "C_DLSS=off"
 
 rem ---- 5. frame generation ----
-rem Off by default in this profile: the frames counted are the ones rendered.
+rem Not loaded by default in this profile: the frames counted are the ones
+rem rendered, and frame generation made ready holds back 14 percent of the
+rem card's texture memory (VICTORY_TEXTURE_ROOM_PERCENT=86, play.rs) and loads
+rem Streamline's frame generation; on a 12 GB card the textures get it all.
 rem Wanted anyway, on from the start is better than switched on later in F1:
 rem on from the start the layer keeps a fifth of the card's memory free for it
 rem (80 percent texture room); switched on later on a full 12 GB card it can
 rem run past the budget and unevenly (README, "Frame generation needs room").
 cls
 echo 5/11  DLSS frame generation   (needs DLSS on; the RTX 4070 SUPER does 2x, 3x-6x need an RTX 50)
-echo   1. Ready, off   (recommended: real frames only; F1 can switch it on)
-echo   2. 2x, on from the start   (about twice the frames shown, a little more input lag)
-echo   3. Not loaded at all   (a little more memory for textures)
+echo   1. Not loaded   (recommended: real frames only, and all of the card's memory for textures)
+echo   2. Ready, off   (F1 can switch it on; a seventh of the texture memory is held back for it)
+echo   3. 2x, on from the start   (about twice the frames shown, a little more input lag)
 echo   4. 3x   (RTX 50 only)
 echo   5. 4x   (RTX 50 only)
 set "A="
 set /p A=Choice [1]:
-set "C_FG=ready"
-if "%A%"=="2" set "C_FG=2"
-if "%A%"=="3" set "C_FG=none"
+set "C_FG=none"
+if "%A%"=="2" set "C_FG=ready"
+if "%A%"=="3" set "C_FG=2"
 if "%A%"=="4" set "C_FG=3"
 if "%A%"=="5" set "C_FG=4"
 
@@ -260,6 +263,14 @@ rem 12700KF the title's own threads otherwise hold the cores while they wait
 rem (cores.rs; foxhound measured a cutscene's worst second 74.8 -> 63.8 ms).
 rem Newer builds set it themselves; rt-test-11's exe reads it but does not.
 set "FASTSET=!FASTSET! "VICTORY_HELPER_PRIORITY=1""
+rem The driver's background recompiling off (VICTORY_D3D12_BACKGROUND=0,
+rem host.rs): for minutes after pipelines are made or loaded (every start,
+rem since the pre-compile loads them all) the "D3D Background Thread"s took
+rem processors the CPU-bound frame needs; while they ran the same shot took
+rem 1,000-1,200 ms a frame, 830-950 once they stopped (run 54). The picture
+rem is the same; not measured is whether the shaders the driver then keeps
+rem are slower on the card. Speed choice 2 (plain) leaves it on.
+set "FASTSET=!FASTSET! "VICTORY_D3D12_BACKGROUND=0""
 
 rem ---- this start's switches, name=value (beside the fast ones) ----
 set "MINE="VICTORY_HDR=%C_HDR%" "VICTORY_PIPELINE_SAMPLER_TABLE=1""
@@ -348,11 +359,11 @@ call :tuned
 exit /b 0
 
 :tuned
-rem the speed part of the profile: DLSS Balanced, frame generation ready but
-rem off (real frames only), the 30 cap, Reflex with boost, the fast switches,
+rem the speed part of the profile: DLSS Balanced, frame generation not
+rem loaded (real frames only), the 30 cap, Reflex with boost, the fast switches,
 rem no ray tracing, shader pre-compiling when needed
 set "C_DLSS=balanced"
-set "C_FG=ready"
+set "C_FG=none"
 set "C_FPS=30"
 set "C_REFLEX=boost"
 set "C_FAST=1"
