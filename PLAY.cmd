@@ -303,6 +303,18 @@ rem about 2.3 GB of RAM held for the run; with 32 GB a long session otherwise
 rem nears paging, which is a stutter of its own. The old ones go behind the
 rem submissions still running.
 set "FASTSET=!FASTSET! "VICTORY_ALLOCATOR_TRIM=1""
+rem Title buffer copies in the card's memory up to 1 GB, not the 512 MB a card
+rem of 12 GB or less gets by default (shadow.rs, card_limits): in the PC's
+rem memory every load, store and atomic a shader makes on them crosses the
+rem bus. edsuuu/VI-BR-PORT 389b9747 measured 1 GB on an 8 GB card, 17 -> 18-19
+rem fps; VictoryUnified 2.0.0 runs 1536. With frame generation not loaded the
+rem 12 GB card has the room. Where the copies lie, not what they hold.
+set "FASTSET=!FASTSET! "VICTORY_CARD_BUFFERS_MB=1024""
+rem Windows (title memory outside buffers) in card memory the CPU maps, up to
+rem 1 GB (VICTORY_WINDOWS_BAR_MB, shadow.rs): needs Resizable BAR on in the
+rem BIOS; without it the layer says so in its log and nothing changes. A
+rem captured frame took 32 ms instead of 36; VictoryUnified runs 1024.
+set "FASTSET=!FASTSET! "VICTORY_WINDOWS_BAR_MB=1024""
 
 rem ---- this start's switches, name=value (beside the fast ones) ----
 set "MINE="VICTORY_HDR=%C_HDR%" "VICTORY_PIPELINE_SAMPLER_TABLE=1""
