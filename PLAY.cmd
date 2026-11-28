@@ -150,12 +150,12 @@ rem on from the start the layer keeps a fifth of the card's memory free for it
 rem (80 percent texture room); switched on later on a full 12 GB card it can
 rem run past the budget and unevenly (README, "Frame generation needs room").
 cls
-echo 5/11  DLSS frame generation   (needs DLSS on; the RTX 4070 SUPER does 2x, 3x-6x need an RTX 50)
+echo 5/11  DLSS frame generation   (needs DLSS on; the RTX 4070 SUPER does 2x, 3x-4x with MFG Unlocker)
 echo   1. Not loaded   (recommended: real frames only, and all of the card's memory for textures)
 echo   2. Ready, off   (F1 can switch it on; a seventh of the texture memory is held back for it)
 echo   3. 2x, on from the start   (about twice the frames shown, a little more input lag)
-echo   4. 3x   (RTX 50 only)
-echo   5. 4x   (RTX 50 only)
+echo   4. 3x   (RTX 50, or RTX 40 with MFG Unlocker)
+echo   5. 4x   (RTX 50, or RTX 40 with MFG Unlocker)
 set "A="
 set /p A=Choice [1]:
 set "C_FG=none"
@@ -163,6 +163,29 @@ if "%A%"=="2" set "C_FG=ready"
 if "%A%"=="3" set "C_FG=2"
 if "%A%"=="4" set "C_FG=3"
 if "%A%"=="5" set "C_FG=4"
+
+rem ---- 5b. MFG Unlocker ----
+rem dashdogy/MFG-Unlocker (MIT), someone else's mod: on an RTX 40 it lets
+rem DLSS frame generation make more than one frame per rendered frame; the
+rem layer gives no more than Streamline then reports (streamline.rs, present).
+rem victory.exe loads it at the start (VICTORY_MFG_UNLOCKER=1, play.rs).
+set "C_MFG=0"
+if "%C_FG%"=="none" goto :mfg_done
+set "D_MFG=1"
+if "%C_FG%"=="3" set "D_MFG=2"
+if "%C_FG%"=="4" set "D_MFG=2"
+cls
+echo 5/11  MFG Unlocker   (a mod, not ours: github.com/dashdogy/MFG-Unlocker)
+echo   Lets the RTX 4070 SUPER's frame generation go past 2x (3x, 4x). NVIDIA does
+echo   not support it; if the game fails, turn it off here. Backspace opens its menu.
+echo   On a 12 GB card 3x and more need memory: choose frame generation on from the start.
+echo   1. Off
+echo   2. On   (MFGUnlocker.dll from this folder if it is there, else downloaded once)
+set "A="
+set /p A=Choice [!D_MFG!]:
+if "%A%"=="" set "A=!D_MFG!"
+if "%A%"=="2" set "C_MFG=1"
+:mfg_done
 
 rem ---- 6. reflex ----
 cls
@@ -288,6 +311,7 @@ if "%C_UI%"=="stretch" set "MINE=!MINE! "VICTORY_UI_LETTERBOX=0""
 if not "%C_REFLEX%"=="off" set "MINE=!MINE! "VICTORY_REFLEX=%C_REFLEX%""
 if "%C_WIN%"=="full" (set "MINE=!MINE! "VICTORY_FULLSCREEN=1"") else (set "MINE=!MINE! "VICTORY_FULLSCREEN=0"")
 if "%C_RT%"=="1" set "MINE=!MINE! "VICTORY_RT_NATIVE=1""
+if "%C_MFG%"=="1" if not "%C_FG%"=="none" set "MINE=!MINE! "VICTORY_MFG_UNLOCKER=1""
 if "%C_FAST%"=="1" set "MINE=!MINE! !FASTSET!"
 
 rem ---- build the command ----
@@ -307,6 +331,9 @@ rem settings (Quality, no fast switches, no sampler-table fix). The choices go
 rem into the file now, so every start of the game has them. Every other F1
 rem choice in the file is kept.
 call :write_settings
+
+rem ---- MFG Unlocker's DLL from this folder ----
+if "%C_MFG%"=="1" if not "%C_FG%"=="none" call :stage_mfg
 
 rem ---- shader pre-compiling ----
 call :want_preload
@@ -378,6 +405,7 @@ set "C_WIDE="
 set "C_HDR=0"
 set "C_UI=band"
 set "C_WIN=full"
+set "C_MFG=0"
 call :tuned
 exit /b 0
 
@@ -411,6 +439,7 @@ exit /b 0
   echo set "C_REFLEX=%C_REFLEX%"
   echo set "C_PRELOAD=%C_PRELOAD%"
   echo set "C_TUNED=%C_TUNED%"
+  echo set "C_MFG=%C_MFG%"
 ) > "%LAST%" 2>nul
 exit /b 0
 
@@ -422,7 +451,7 @@ rem file first, so a switch that is off now (plain speed, Reflex off, no wide
 rem size) does not stay on from an earlier start.
 > "%KEYS%" (
   for %%K in (VICTORY_MENU_RES VICTORY_MENU_DLSS VICTORY_MENU_FRAMEGEN VICTORY_MENU_FPS VICTORY_MENU_CONSOLE) do echo %%K=
-  for %%K in (VICTORY_HDR VICTORY_DISPLAY_WIDE VICTORY_RT_NATIVE VICTORY_UI_LETTERBOX VICTORY_FULLSCREEN VICTORY_REFLEX VICTORY_PIPELINE_SAMPLER_TABLE) do echo %%K=
+  for %%K in (VICTORY_HDR VICTORY_DISPLAY_WIDE VICTORY_RT_NATIVE VICTORY_UI_LETTERBOX VICTORY_FULLSCREEN VICTORY_REFLEX VICTORY_PIPELINE_SAMPLER_TABLE VICTORY_MFG_UNLOCKER) do echo %%K=
   for %%S in (!FASTSET!) do for /f "delims==" %%K in ("%%~S") do echo %%K=
   for %%K in (VICTORY_TEXTURE_LOOK_ONCE VICTORY_DSTORAGE_STATS) do echo %%K=
 )
@@ -513,14 +542,36 @@ if not "!HAGS!"=="0x2" (
   echo       Windows Settings, System, Display, Graphics, Default graphics settings, on,
   echo       then restart the PC.
 )
-rem 3x and more need an RTX 50.
+rem 3x and more need an RTX 50, or MFG Unlocker.
+if "%C_MFG%"=="1" exit /b 0
 if "%C_FG%"=="2" exit /b 0
 if "%C_FG%"=="ready" exit /b 0
 set "GPU=unknown"
 for /f "delims=" %%G in ('nvidia-smi --query-gpu^=name --format^=csv^,noheader 2^>nul') do if "!GPU!"=="unknown" set "GPU=%%G"
 if "!GPU:RTX 50=!"=="!GPU!" (
   echo.
-  echo NOTE: %C_FG%x frame generation needs an RTX 50 card ^(this one: !GPU!^). The RTX 4070 SUPER does 2x.
+  echo NOTE: %C_FG%x frame generation needs an RTX 50 card ^(this one: !GPU!^), or MFG Unlocker
+  echo       ^(PLAY.cmd, C, step 5^). Without it the RTX 4070 SUPER does 2x.
+)
+exit /b 0
+
+:stage_mfg
+rem victory.exe loads %HOME_V%\mfg-unlocker\MFGUnlocker.dll and downloads it
+rem there when it is missing (play.rs, mfg_dll). A copy beside this file is
+rem put there instead, only if it is the v1.7.2 file victory.exe would fetch
+rem (the SHA-256 the mod's author published, scripts\get-mfg-unlocker.ps1).
+set "MFG_TO=%HOME_V%\mfg-unlocker"
+if exist "%MFG_TO%\MFGUnlocker.dll" exit /b 0
+if not exist "%~dp0MFGUnlocker.dll" exit /b 0
+set "SUM="
+for /f "skip=1 delims=" %%H in ('certutil -hashfile "%~dp0MFGUnlocker.dll" SHA256 2^>nul') do if not defined SUM set "SUM=%%H"
+if defined SUM set "SUM=!SUM: =!"
+if /i "!SUM!"=="a9b1c01727fa72763bef8f604e44ec165ce1c98272de00719572b766a11cf28f" (
+  if not exist "%MFG_TO%" mkdir "%MFG_TO%" >nul 2>nul
+  copy /y "%~dp0MFGUnlocker.dll" "%MFG_TO%\" >nul
+  echo MFG Unlocker v1.7.2 taken from this folder ^(checked^).
+) else (
+  echo MFGUnlocker.dll in this folder is not the v1.7.2 file; victory.exe downloads that one instead.
 )
 exit /b 0
 
@@ -534,6 +585,7 @@ if not "%C_WIDE%"=="" set "S_RES=%C_WIDE%"
 set "S_FG=%C_FG%x, on from the start"
 if "%C_FG%"=="ready" set "S_FG=ready, switch on in F1"
 if "%C_FG%"=="none" set "S_FG=not loaded"
+if "%C_MFG%"=="1" if not "%C_FG%"=="none" set "S_FG=!S_FG!, MFG Unlocker"
 if "%C_DLSS%"=="off" set "S_FG=off (needs DLSS)"
 set "S_FPS=%C_FPS%"
 if "%C_FPS%"=="1000" set "S_FPS=none"

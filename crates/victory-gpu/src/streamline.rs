@@ -538,7 +538,9 @@ fn notice_of(f: &Facts, dlss_live: bool, fsr_live: bool) -> Vec<String> {
         lines.push("NVIDIA DOES NOT SUPPORT IT: IF IT FAILS, REMOVE IT".into());
     } else if dlss_live {
         lines.push("FRAME GEN: DLSS, SUPPORTED HERE (F1 MENU: 2X-6X)".into());
-        lines.push("MORE THAN 2X NEEDS AN RTX 50 CARD".into());
+        // An RTX 40 gives 3X and more only through a mod (MFG Unlocker); how many frames it
+        // generates, Streamline's state says when they are asked for (`present`).
+        lines.push(if mod_loaded() { "MORE THAN 2X: BY MFG UNLOCKER, A MOD" } else { "MORE THAN 2X NEEDS AN RTX 50 CARD" }.into());
     } else if fsr_live {
         lines.push(if no_dlss_fg {
             "USING AMD FSR 3 FRAME GEN INSTEAD: 2X AT MOST".into()
@@ -857,6 +859,15 @@ pub fn d3d12_core_path() -> Option<PathBuf> {
     }
 }
 
+/// Whether [`load_mod`] loaded a mod into this process (MFG Unlocker, the only one it loads).
+static MOD_LOADED: AtomicBool = AtomicBool::new(false);
+
+/// Whether a mod was loaded by [`load_mod`]: the start notice says that frames past 2X on an
+/// RTX 40 come from it.
+pub fn mod_loaded() -> bool {
+    MOD_LOADED.load(Relaxed)
+}
+
 /// Loads a mod's DLL into this process for good, logged as `what` (MFG Unlocker: it wraps
 /// NVIDIA's frame generation, so it is loaded before a device is made or Streamline loaded).
 /// `Err`: Windows' error code.
@@ -873,6 +884,7 @@ pub fn load_mod(what: &str, path: &Path) -> Result<(), u32> {
         tracing::warn!(dll = %path.display(), code, "{what}: did not load");
         Err(code)
     } else {
+        MOD_LOADED.store(true, Relaxed);
         tracing::info!(dll = %path.display(), "{what}: loaded");
         Ok(())
     }
