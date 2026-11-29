@@ -56,7 +56,10 @@ jobs:
         run: cargo build --release --locked -p victory --features diagnostics --target-dir target-diag
       - name: Package (diagnostics)
         shell: pwsh
-        run: Copy-Item target-diag/release/victory.exe out/victory-diag.exe
+        run: |
+          Copy-Item target-diag/release/victory.exe out/victory-diag.exe
+          # Its symbols: VICTORY_PROFILE (the stack sampler) runs in diagnostics builds only.
+          Copy-Item target-diag/release/victory.pdb out/victory-diag.pdb
       - uses: actions/upload-artifact@v4
         with:
           name: victory-build
