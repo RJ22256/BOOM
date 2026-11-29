@@ -52,6 +52,39 @@ of it unchanged, 31-40 ms of all threads' time.
 | `VICTORY_CARD_BUFFERS_MB=1024`, `VICTORY_WINDOWS_BAR_MB=1024` | 17-19 | 42-47 ms | 17-19 ms |
 | both at their defaults (512, off) | 11-14 | 53-65 ms | 18-24 ms |
 
+## The profile (29 Nov, diagnostics build, 60 s of play)
+
+`VICTORY_PROFILE=120,180,5,...` with `victory-diag.exe`, read against its
+`victory-diag.pdb` with `llvm-symbolizer`. Every thread is sampled whether it
+runs or waits; about 10,400 samples a thread.
+
+The submitting thread (`victory-submit`), share of its samples:
+
+| Where | share |
+|---|---|
+| in `ntdll` (system calls and waits), in all | 49.9 % |
+| - waiting for the guards' lock (`watch::guards` from `writes` -> `guard` and `publish`, under `Shadow::update_free`) | 8.6 % |
+| - waiting for the refresh threads (`shadow::wide`, `refresh_front`) | 5.4 % |
+| - `GetWriteWatch` (`kernel_written` <- `ask_run`) | 5.3 % |
+| in NVIDIA's driver: recording our own lists (`prelude`, `card_steps::record`, `card_before`, `send::Own::record`) | 9.9 % |
+| `memcpy` (`xmem::soft_read`, `send::take`'s `copy_all`, refresh copies) | 5.8 % |
+| the rest, spread thin | about 34 % |
+
+The guards' lock (`watch::guards`), all threads: some 8,000 samples waiting
+for it, 5,254 of them the title's own threads in the write-fault handler
+(`install::on_write` -> `open`), 1,425 the refresh threads, 922 the
+submitting thread, 355 the heap-sync thread. Held while a system call ran
+under it: the title's faults opening blocks (`open`, about 580 samples), the
+heap-sync thread, the submitting thread and the refresh threads guarding
+again (`guard` -> `protect_here`, `cover` -> `protect_alias`, about 470).
+`VirtualProtect` under a lock every busy thread needs is the wall here.
+
+`VICTORY_FAULT_UNLOCKED=1` (5c91230, off by default since it is new) opens a
+faulting block without the lock, for the same measurement elsewhere (252 of
+281 ms in the handler were waits for the lock). Next run: it, against the
+same place without it. The other half, guarding again under the lock, has no
+switch yet; it is the next code change if the faults' half pays.
+
 ## What changed because of it
 
 In `PLAY.cmd` (the RTX 4070 SUPER profile) and the code:
@@ -109,7 +142,9 @@ In `PLAY.cmd` (the RTX 4070 SUPER profile) and the code:
    sampler (`VICTORY_PROFILE=<from>,<to>,<ms>,<file>`, `victory-loader`'s
    `profile.rs`), and the build ships `victory.pdb`, so the samples' `module+rva`
    frames can be named here with `llvm-symbolizer` against the same build:
-   `victory.exe play --set VICTORY_PROFILE=120,180,5,<file>`. That says which
+   The sampler is compiled into diagnostics builds only:
+   `victory-diag.exe play --set VICTORY_WARMUP_RESTART=0 --set VICTORY_PROFILE=120,180,5,%CD%\profile.txt`,
+   read against `victory-diag.pdb` of the same build. That says which
    functions inside the 13 ms of refreshes and the 6 ms each of card steps and
    card copies the time goes to.
 2. **Port 041d0ee and 0174844 by hand**, against this tree's `send.rs`,
