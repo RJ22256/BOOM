@@ -1,11 +1,2 @@
 [alias]
 xtask = "run --quiet --package xtask --"
-
-# Code generation for x86-64-v3 (AVX2, FMA, BMI1/2, LZCNT, MOVBE): every CPU
-# the layer runs on has them already (README: "a CPU with AVX2"; Intel since
-# Haswell, AMD since Excavator and every Zen), and code the compiler writes
-# for any loop may then use them, not only the paths that check for AVX2 at
-# run time. Floating-point results do not change: Rust never fuses a
-# multiply and an add by itself.
-[target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-cpu=x86-64-v3"]

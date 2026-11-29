@@ -3,14 +3,12 @@
 # NVIDIA's, under NVIDIA's licences (saved beside them: read them); this repository does not and may not carry
 # them, so each person gets them from NVIDIA directly. Get-NVIDIA-DLSS.cmd in the repository's folder runs this.
 # Nothing of NVIDIA's is needed to build the layer: the files are loaded when the game runs.
-#   get-nvidia-sdks.ps1 -RayReconstruction    also DLSS Ray Reconstruction's plugin and model (46 MB more)
 param(
     [string]$StreamlineTag = 'v2.14.16',
     # Another folder for them than nvidia-sdk here (`victory get-dlss` names one under %LOCALAPPDATA%\victory).
     [string]$To = '',
-    # Also the two files of DLSS Ray Reconstruction, from the same archive: only the title's ray tracing
-    # (VICTORY_RT_NATIVE) has a use for them.
-    [switch]$RayReconstruction
+    # Skip the signature check below (only if NVIDIA's files fail it for a reason you have looked into).
+    [switch]$SkipSignatureCheck
 )
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest's progress bar makes it many times slower
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -19,7 +17,6 @@ $sl = Join-Path $sdk 'Streamline'
 $bin = Join-Path $sl 'bin\x64'
 # What is loaded when the game runs: Streamline's interposer and plugins, DLSS and the frame generation model.
 $dlls = 'sl.interposer.dll', 'sl.common.dll', 'sl.dlss.dll', 'sl.dlss_g.dll', 'sl.reflex.dll', 'sl.pcl.dll', 'nvngx_dlss.dll', 'nvngx_dlssg.dll'
-if ($RayReconstruction) { $dlls += 'sl.dlss_d.dll', 'nvngx_dlssd.dll' }
 
 # One file from a URL, with curl's progress line where Windows has curl (it has since Windows 10 1803).
 function Get-File([string]$Url, [string]$To) {
@@ -104,14 +101,32 @@ function Get-FromZip([string]$Url, [string]$Want, [string]$Into) {
     $got
 }
 
+# These DLLs are loaded into the game's process, so each one must carry a valid Authenticode signature
+# from NVIDIA before it is kept. A file that fails is deleted, so a bad download is never used by accident.
+function Assert-NvidiaSigned([string[]]$Names) {
+    if ($SkipSignatureCheck) { Write-Host '  signature check skipped (-SkipSignatureCheck)'; return }
+    $bad = @()
+    foreach ($n in $Names) {
+        $f = Join-Path $bin $n
+        if (-not (Test-Path $f)) { continue }
+        $sig = Get-AuthenticodeSignature -FilePath $f
+        $who = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '' }
+        if ($sig.Status -ne 'Valid' -or $who -notmatch 'NVIDIA') {
+            $bad += "$n ($($sig.Status)$(if ($who) { ', ' + $who }))"
+            Remove-Item $f -Force -ErrorAction SilentlyContinue
+        }
+    }
+    if ($bad) { throw "Not signed by NVIDIA, removed: $($bad -join '; '). Run again, or see -SkipSignatureCheck." }
+    Write-Host '  signatures: all valid, signed by NVIDIA'
+}
+
 Write-Host "NVIDIA Streamline $StreamlineTag with DLSS and frame generation, from github.com/NVIDIA-RTX/Streamline (about 70 MB):"
 $missing = @($dlls | Where-Object { -not (Test-Path (Join-Path $bin $_)) })
 if (-not $missing) {
     Write-Host "  all there already: $bin"
 } else {
     $url = "https://github.com/NVIDIA-RTX/Streamline/releases/download/$StreamlineTag/streamline-sdk-$StreamlineTag.zip"
-    # Only what is not there yet: a file a running game has loaded cannot be written over.
-    $names = ($missing | ForEach-Object { [regex]::Escape($_) }) -join '|'
+    $names = ($dlls | ForEach-Object { [regex]::Escape($_) }) -join '|'
     $want = "(^|/)bin/x64/($names|[^/]*license[^/]*\.txt)$|^([^/]+/)?license\.txt$"
     try { [void](Get-FromZip $url $want $sl) }
     catch { Write-Host "  Taking the files out of the archive in place did not work ($($_.Exception.Message))." }
@@ -136,6 +151,7 @@ if (-not $missing) {
         Remove-Item $zip -Force
     }
 }
+Assert-NvidiaSigned $dlls
 $still = @($dlls | Where-Object { -not (Test-Path (Join-Path $bin $_)) })
 if ($still) { throw "Not there after all: $($still -join ', ')" }
 Write-Host "  licences: $(Join-Path $sl 'license.txt') (Streamline) and the *.license.txt files in $bin (DLSS, Reflex)"

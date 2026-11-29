@@ -71,13 +71,6 @@ opt-level = 2
 
 [profile.release]
 debug = "line-tables-only"
-# The whole program optimised as one: the layer's hot paths (refreshes, hashes,
-# the submitting thread's bookkeeping) call across its crates on every frame,
-# and with the default (no LTO, 16 code generation units) those calls stay
-# calls. Only how the code is compiled changes, not what it does. Panics stay
-# unwinding: the workers catch them (`land.rs`, `queue/behind.rs`).
-lto = "fat"
-codegen-units = 1
 
 # The development build: release code generation plus the `diagnostics`
 # feature (`cargo build --profile diag -p victory --features diagnostics`),
