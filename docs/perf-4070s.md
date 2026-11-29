@@ -8,6 +8,32 @@ from those logs unless another source is named; nothing here was measured
 twice under the same conditions, so take a difference of a frame or two a
 second as noise.
 
+## The vnv-merge branch (29 Nov)
+
+`vnv-merge` takes trustno1-coder/VIctory-NVIDIA v2026.11.29.01 (490 community
+pull requests; ray tracing at 25+ fps on an RTX 5070 12 GB by its notes, 9-14
+before) as its base, with this repository's mimalloc, fat LTO and x86-64-v3,
+the build workflow and a launcher for that base's switches. `perf-4070s`, the
+line below, stays as it was. The base has no parallel submitting thread
+(`VICTORY_SEND_THREAD`), no pipelines from pieces and none of the memory
+switches of `perf-4070s`'s fast set, nor HDR, ultrawide or Reflex settings;
+which line is faster on the 12700KF is for a run to say.
+
+On top of the release's own tuned defaults, the launcher's fast set adds, all
+off by default in the code:
+
+- `VICTORY_PLACED_READS=1`: on an RTX 4070 SUPER (runs v2q and cloud4, 27
+  Nov, the opening's boat cutscene) the refusals it removes cost 9-14 ms of
+  every frame of the submitting thread, at 37.9 ms a frame.
+- `VICTORY_PLACED_FILLS=1`: on an RTX 3060 12 GB, waits for flights 72 ->
+  0.1 ms, median frame 192.6 -> 100.8 ms.
+- `VICTORY_FAULT_UNLOCKED=1`: for the guards' lock of the profile below.
+- `VICTORY_THIN_THREADS=6`, `VICTORY_CARD_BUFFERS_MB=1536`,
+  `VICTORY_WINDOWS_BAR_MB=1024`, as before.
+
+The launcher's Plain speed leaves them all out. F1 also has a "what limits
+fps" box on this base.
+
 ## What the logs showed
 
 Settings of the later runs: Series S, 1920x1080 output, DLSS Performance (a
