@@ -15,7 +15,7 @@ set "HOME_V=%LOCALAPPDATA%\victory"
 rem victory.exe keeps everything in VICTORY_HOME when it is set; so does this file.
 if defined VICTORY_HOME set "HOME_V=%VICTORY_HOME%"
 set "LAST=%HOME_V%\launcher-last.cmd"
-set "PROFILE=4070s-5"
+set "PROFILE=4070s-6"
 if not exist "%VX%" (
   echo victory.exe not found next to this file: %VX%
   pause & exit /b 1
@@ -273,12 +273,16 @@ echo   2. Plain: the official release's settings only
 echo   3. Fast + the game's own ray tracing   (EXPERIMENTAL: 5-8 fps on an RTX 5090, less here)
 echo   4. Max: Fast, and the game's writes to watched memory done without a
 echo      fault (EXPERIMENTAL: fewer stalls; if it crashes or glitches, use 1)
+echo   5. Max, and parts of the game's memory read by the card directly, with
+echo      no copy (VERY EXPERIMENTAL: the console's one memory; may crash or
+echo      lose the device; if so, use 4)
 set "A="
 set /p A=Choice [1]:
-set "C_FAST=1" & set "C_RT=0" & set "C_MAX=0"
+set "C_FAST=1" & set "C_RT=0" & set "C_MAX=0" & set "C_INPLACE=0"
 if "%A%"=="2" set "C_FAST=0"
 if "%A%"=="3" set "C_RT=1"
 if "%A%"=="4" set "C_MAX=1"
+if "%A%"=="5" (set "C_MAX=1" & set "C_INPLACE=1")
 
 rem ---- 11. shader pre-compiling ----
 cls
@@ -385,6 +389,20 @@ rem - VICTORY_WIDE_THREADS=8 (shadow.rs): eight kept threads, not seven
 rem   (three eighths of 20 logical processors): the polls and the sent
 rem   bytes above are more work for them.
 set "MAXSET=!MAXSET! "VICTORY_WIDE_THREADS=8""
+rem - VICTORY_INPLACE_PROBE=1 (inplace.rs; a diagnostic): once at the start
+rem   a probe of what this PC's driver allows on 64 MB of our own memory, and
+rem   30 and 150 seconds in a census of how much of the title memory the
+rem   card copies could be opened in place. It opens none of the game's.
+set "MAXSET=!MAXSET! "VICTORY_INPLACE_PROBE=1""
+rem Choice 5 only: VICTORY_INPLACE=1 (inplace.rs; 0 by default). Windows of
+rem title memory outside buffers, in private memory committed whole, are
+rem opened as a host heap and the card reads and writes them where they
+rem are: no host copy, no refresh, no copy-back for them (the refreshes are
+rem the biggest part of the submitting thread, 11-13 ms a frame in busy
+rem streets). Not stage 2 (title buffers too): its file says not to
+rem combine it with VICTORY_LATE_WAIT, which this release sets. Never run in
+rem this game that we know of.
+set "INPLACESET="VICTORY_INPLACE=1""
 
 rem ---- this start's switches, name=value (beside the fast ones) ----
 set "MINE="VICTORY_HDR=%C_HDR%" "VICTORY_PIPELINE_SAMPLER_TABLE=1""
@@ -396,6 +414,7 @@ if "%C_RT%"=="1" set "MINE=!MINE! "VICTORY_RT_NATIVE=1""
 if "%C_MFG%"=="1" if not "%C_FG%"=="none" set "MINE=!MINE! "VICTORY_MFG_UNLOCKER=1""
 if "%C_FAST%"=="1" set "MINE=!MINE! !FASTSET!"
 if "%C_MAX%"=="1" set "MINE=!MINE! !MAXSET!"
+if "%C_INPLACE%"=="1" set "MINE=!MINE! !INPLACESET!"
 
 rem ---- build the command ----
 set "ARGS=--res %C_RES% --dlss %C_DLSS% --fps %C_FPS%"
@@ -503,6 +522,7 @@ set "C_REFLEX=boost"
 set "C_FAST=1"
 set "C_RT=0"
 set "C_MAX=0"
+set "C_INPLACE=0"
 set "C_PRELOAD=auto"
 set "C_TUNED=%PROFILE%"
 exit /b 0
@@ -519,6 +539,7 @@ exit /b 0
   echo set "C_FAST=%C_FAST%"
   echo set "C_RT=%C_RT%"
   echo set "C_MAX=%C_MAX%"
+  echo set "C_INPLACE=%C_INPLACE%"
   echo set "C_UI=%C_UI%"
   echo set "C_WIN=%C_WIN%"
   echo set "C_REFLEX=%C_REFLEX%"
@@ -539,6 +560,7 @@ rem size) does not stay on from an earlier start.
   for %%K in (VICTORY_HDR VICTORY_DISPLAY_WIDE VICTORY_RT_NATIVE VICTORY_UI_LETTERBOX VICTORY_FULLSCREEN VICTORY_REFLEX VICTORY_PIPELINE_SAMPLER_TABLE VICTORY_MFG_UNLOCKER) do echo %%K=
   for %%S in (!FASTSET!) do for /f "delims==" %%K in ("%%~S") do echo %%K=
   for %%S in (!MAXSET!) do for /f "delims==" %%K in ("%%~S") do echo %%K=
+  for %%S in (!INPLACESET!) do for /f "delims==" %%K in ("%%~S") do echo %%K=
   for %%K in (VICTORY_PLACED_READS VICTORY_PLACED_FILLS VICTORY_ASK_FIRST VICTORY_WAIT_SPIN VICTORY_LAND_BEFORE_REMAP) do echo %%K=
   for %%K in (VICTORY_TEXTURE_LOOK_ONCE VICTORY_DSTORAGE_STATS VICTORY_D3D12_BACKGROUND) do echo %%K=
 )
@@ -685,6 +707,7 @@ set "S_SPEED=plain"
 if "%C_FAST%"=="1" set "S_SPEED=fast"
 if "%C_RT%"=="1" set "S_SPEED=fast + ray tracing (experimental)"
 if "%C_MAX%"=="1" set "S_SPEED=max (experimental)"
+if "%C_INPLACE%"=="1" set "S_SPEED=max + memory in place (very experimental)"
 set "S_WIN=fullscreen, no border"
 if "%C_WIN%"=="window" set "S_WIN=in a window"
 set "S_UI=16:9 in the middle"

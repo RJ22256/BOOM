@@ -203,3 +203,15 @@ New in Max:
   to the card, and before the memory is kept or let go.
 - `VICTORY_WIDE_SPIN=100` (existing): kept threads and the joining thread
   awake up to 100 us before sleeping.
+
+## 4070s-6: memory in place, tried (29 Nov, late)
+
+The refreshes, copies and copy-backs exist because the card does not read
+the title's memory itself. `crate::inplace` (in this tree, off) opens title
+memory as a host heap so that it does: `VICTORY_INPLACE=1` for windows of
+private memory outside buffers. Never run in this game that we know of.
+- Max now carries `VICTORY_INPLACE_PROBE=1` (a probe on 64 MB of our own
+  memory at the start; a census of what could go in place at 30 s and
+  150 s; nothing of the game's is opened).
+- Speed choice 5: Max plus `VICTORY_INPLACE=1`. Stage 2 (title buffers) is
+  left out: inplace.rs says not to combine it with `VICTORY_LATE_WAIT`.
