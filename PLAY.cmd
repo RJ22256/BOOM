@@ -16,7 +16,7 @@ set "HOME_V=%LOCALAPPDATA%\victory"
 rem victory.exe keeps everything in VICTORY_HOME when it is set; so does this file.
 if defined VICTORY_HOME set "HOME_V=%VICTORY_HOME%"
 set "LAST=%HOME_V%\launcher-last.cmd"
-set "PROFILE=vnv-1"
+set "PROFILE=vnv-2"
 if not exist "%VX%" (
   echo victory.exe not found next to this file: %VX%
   pause & exit /b 1
@@ -240,8 +240,9 @@ rem ---- 8. speed ----
 cls
 echo 8/9  Speed settings
 echo   1. Fast: the release's own settings, plus six list threads, more of the
-echo      title's memory on the card, fills served on the card, write faults
-echo      without the lock, and less waiting on the submitting thread   (recommended)
+echo      title's memory on the card, write faults without the lock, the write
+echo      watch asked early, and no wait for the card when memory is remapped
+echo      (recommended; if a patch of the picture flickers wrong, use Plain)
 echo   2. Plain: the release's own settings only   (try this if the picture breaks)
 set "A="
 set /p A=Choice [1]:
@@ -285,18 +286,9 @@ rem Six threads translate the title's command lists, not eight (list/thin.rs):
 rem VictoryUnified 2.0.0 measured 6 / 8 / 12 / 16 at 50.2 / 60.2 / 63.1 / 71.5
 rem ms a frame; on the 12700KF they took 204-212 ms of CPU a frame at eight.
 set "FASTSET=!FASTSET! "VICTORY_THIN_THREADS=6""
-rem A fill behind a copy at its place in a list, reading only what the copy
-rem writes, done on the card from the bytes the copy reads
-rem (VICTORY_PLACED_READS, host/card_steps.rs), not refused until the flights
-rem land: on an RTX 4070 SUPER, the opening's boat cutscene, those refusals
-rem cost 9-14 ms of every frame of the submitting thread (runs v2q and cloud4,
-rem 27 Nov: 37.9 ms a frame where the title asks for 33.3). Off by default.
-set "FASTSET=!FASTSET! "VICTORY_PLACED_READS=1""
-rem The fuller form (VICTORY_PLACED_FILLS, F1's CONSTANTS AFTER PLACED
-rem COPIES): the fill's own constant view points at the copy's destination on
-rem the card; on an RTX 3060 12 GB (Series X, 1440p) waits for flights 72 ->
-rem 0.1 ms, the median frame 192.6 -> 100.8 ms. Off by default.
-set "FASTSET=!FASTSET! "VICTORY_PLACED_FILLS=1""
+rem Left out: VICTORY_PLACED_READS and VICTORY_PLACED_FILLS. In the player's
+rem run on this base (RTX 4070 SUPER, 29 Nov 15:57) both counted 0.00 a frame:
+rem nothing of this title's frames takes that path here.
 rem A write fault on a guarded block opens it without the guards' lock
 rem (VICTORY_FAULT_UNLOCKED, watch.rs; off by default, new on 26 Nov): in the
 rem player's profile (RTX 4070 SUPER, 12700KF, 29 Nov) some 8,000 samples of
@@ -310,12 +302,15 @@ rem asking is 4.3-5.4 ms a frame on the thread a frame waits for, the planning
 rem ahead of it 5.8-18.5 ms (session 2026-11-28 00:45). watch.rs says why
 rem nothing written is missed.
 set "FASTSET=!FASTSET! "VICTORY_ASK_FIRST=1""
-rem The submitting thread waits awake, 200 microseconds at most, for the last
-rem of the work it spread over helpers before it sleeps (VICTORY_WAIT_SPIN,
-rem shadow.rs; 0 by default): woken, a thread is not running for 50 us and
-rem more, 95 times a frame, 2 to 4 ms a frame on the frame's chain (timeline
-rem of 2026-11-27). Timing only; the helpers themselves still sleep.
-set "FASTSET=!FASTSET! "VICTORY_WAIT_SPIN=200""
+rem Flights that may write title memory are not waited for before the title
+rem maps other pages there (VICTORY_LAND_BEFORE_REMAP=0, host.rs; on by
+rem default in this base, ported there from Steenax6 20315a5 and never run in
+rem the game by its author). In the player's run it was the only thing the
+rem title's threads waited for the card for: 0.9 times a frame, 5.9 ms a
+rem frame, none in the line this base replaced. What it guards: a shader's
+rem write landing on pages remapped under it, which would show as a wrong
+rem patch of picture for a frame. Plain keeps it.
+set "FASTSET=!FASTSET! "VICTORY_LAND_BEFORE_REMAP=0""
 
 rem ---- this start's switches, name=value (beside the fast ones) ----
 if "%C_WIN%"=="full" (set "MINE="VICTORY_FULLSCREEN=1"") else (set "MINE="VICTORY_FULLSCREEN=0"")
@@ -455,6 +450,7 @@ rem (Also what the perf-4070s launcher wrote, gone from this base: not left behi
   for %%K in (VICTORY_MENU_RES VICTORY_MENU_DLSS VICTORY_MENU_FRAMEGEN VICTORY_MENU_FPS VICTORY_MENU_CONSOLE) do echo %%K=
   for %%K in (VICTORY_FULLSCREEN VICTORY_MFG_UNLOCKER VICTORY_BVH_BUILDER) do echo %%K=
   for %%S in (!FASTSET!) do for /f "delims==" %%K in ("%%~S") do echo %%K=
+  for %%K in (VICTORY_PLACED_READS VICTORY_PLACED_FILLS VICTORY_WAIT_SPIN) do echo %%K=
   for %%K in (VICTORY_HDR VICTORY_DISPLAY_WIDE VICTORY_RT_NATIVE VICTORY_UI_LETTERBOX VICTORY_REFLEX VICTORY_PIPELINE_SAMPLER_TABLE) do echo %%K=
   for %%K in (VICTORY_TEXTURE_LOOK_ONCE VICTORY_DSTORAGE_STATS VICTORY_D3D12_BACKGROUND VICTORY_HELPER_PRIORITY VICTORY_ALLOCATOR_TRIM) do echo %%K=
   for %%K in (VICTORY_PIPELINE_WAIT_ONCE VICTORY_PIPELINE_WAIT_BACKLOG VICTORY_PIPELINE_SLOW_WORKERS VICTORY_TEXTURE_READ_AHEAD VICTORY_STAGING_NO_ZERO) do echo %%K=

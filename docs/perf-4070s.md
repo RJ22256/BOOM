@@ -197,3 +197,29 @@ How to test a change: the normal build for frames a second (F3, the same
 place each time, after the first start's restart), `victory-diag.exe play`
 (the diagnostics build, from a command window in the game folder) for the
 copy statistics, and the newest log from `%LOCALAPPDATA%\victory\logs`.
+
+### First run on the merged base (29 Nov 15:57, Series S, DLSS Performance, 1440 out)
+
+Against perf-4070s logs of 29 Nov 01:49 and 28 Nov 23:35, per frame:
+
+| | perf-4070s | vnv-merge, fast set vnv-1 |
+|---|---|---|
+| submitting thread | 42.0 ms | 48.7 ms |
+| of it: asking the write watch | 4.5 | 3.7 |
+| planning steps on the card | 5.4 | 2.9 |
+| waiting for flights | 1.2 | 0.3 |
+| refreshes | 14.4 | 16.9 |
+| copies and fills | 1.5 | 3.6 |
+| sending the lists | 0.1 | 1.9 |
+| submission lock | 0.2 | 1.3 |
+| heaps' records and sweep | 0.7 | 2.8 |
+| it waited for the card | 1.1 | 4.2 |
+| title's threads waited for the card (remaps) | 0 | 5.9 |
+
+Median frame 47 ms (about 21 fps). Only 2 minutes of play straight after a
+load (7,400 refresh flushes a frame against 5,500-5,900), and the card's
+budget cut from 11.2 to 9.2 GB for the whole run (in earlier runs, for one
+frame). Fast set vnv-2: PLACED_READS / PLACED_FILLS out (0.00 a frame),
+WAIT_SPIN out (unshown), VICTORY_LAND_BEFORE_REMAP=0 in (the 5.9 ms).
+Not yet known: how much of the rest is the base and how much the fast set;
+a run with Plain in the same place tells.
