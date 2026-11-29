@@ -337,6 +337,12 @@ rem 1 GB (VICTORY_WINDOWS_BAR_MB, shadow.rs): needs Resizable BAR on in the
 rem BIOS; without it the layer says so in its log and nothing changes. A
 rem captured frame took 32 ms instead of 36; VictoryUnified runs 1024.
 set "FASTSET=!FASTSET! "VICTORY_WINDOWS_BAR_MB=1024""
+rem Six threads translate the title's command lists, not eight (list/thin.rs,
+rem VICTORY_THIN_THREADS): in a run on the RTX 4070 SUPER (29 Nov) they took
+rem 212 ms of CPU time a frame, beside a submitting thread busy 41.7 of 42 ms,
+rem on a CPU of 8 fast cores. VictoryUnified 2.0.0 measured 6 / 8 / 12 / 16
+rem threads at 50.2 / 60.2 / 63.1 / 71.5 ms a frame (4: as 6), and ships 6.
+set "FASTSET=!FASTSET! "VICTORY_THIN_THREADS=6""
 
 rem ---- this start's switches, name=value (beside the fast ones) ----
 set "MINE="VICTORY_HDR=%C_HDR%" "VICTORY_PIPELINE_SAMPLER_TABLE=1""

@@ -40,6 +40,8 @@ jobs:
           Copy-Item target/release/victory.exe out/victory.exe
           Copy-Item target/release/victory.exe out/victory-win10.exe
           Copy-Item PLAY.cmd out/PLAY.cmd
+          # The symbols, for reading a CPU profile (Windows Performance Recorder) of victory.exe.
+          Copy-Item target/release/victory.pdb out/victory.pdb
           Get-FileHash out/victory.exe -Algorithm SHA256 | Format-List
       # The same program on the Windows heap (no mimalloc): a fallback, renamed to
       # victory.exe, should a start ever fail with mimalloc. Built into a folder of its own.
