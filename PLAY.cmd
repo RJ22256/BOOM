@@ -9,6 +9,9 @@ rem   PLAY.cmd preload   pre-compile every shader and pipeline now, then start
 rem   PLAY.cmd diag      your last choices with victory-diag.exe (measuring)
 rem   PLAY.cmd diag-plain  the same, title memory copied without the page
 rem                      guard: for timing only, it can crash
+rem   PLAY.cmd profile   your last choices with victory-diag.exe and the
+rem                      sampling profiler: profile.txt next to this file,
+rem                      from 2 to 5 minutes in (play in a busy street)
 setlocal EnableDelayedExpansion
 set "VX=%~dp0victory.exe"
 set "HOME_V=%LOCALAPPDATA%\victory"
@@ -55,6 +58,7 @@ if /i "%~1"=="preload" set "FORCE_PRELOAD=1" & goto :go
 if /i "%~1"=="diag-plain" set "DIAGSET=--set VICTORY_COPY_MODE=plain"
 if /i "%~1"=="diag" set "DIAGRUN=1"
 if /i "%~1"=="diag-plain" set "DIAGRUN=1"
+if /i "%~1"=="profile" (set "DIAGRUN=1" & set "DIAGSET=--set VICTORY_WARMUP_RESTART=0 --set VICTORY_PROFILE=120,180,5,%~dp0profile.txt")
 if not defined DIAGRUN goto :nodiag
 rem The diagnostics build, measuring only: its own pre-compile key would flip
 rem the normal one, so no pre-compile (the shaders are translated already).
