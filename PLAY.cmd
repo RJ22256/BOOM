@@ -18,7 +18,7 @@ set "HOME_V=%LOCALAPPDATA%\victory"
 rem victory.exe keeps everything in VICTORY_HOME when it is set; so does this file.
 if defined VICTORY_HOME set "HOME_V=%VICTORY_HOME%"
 set "LAST=%HOME_V%\launcher-last.cmd"
-set "PROFILE=4070s-6"
+set "PROFILE=4070s-7"
 if not exist "%VX%" (
   echo victory.exe not found next to this file: %VX%
   pause & exit /b 1
@@ -384,20 +384,18 @@ rem - VICTORY_SEND_BESIDE=1 (host/send.rs): the bytes sent up to the copies in
 rem   the card's memory are copied on the kept threads while the list that
 rem   sends them is recorded (2.99 ms and 2.22 ms a frame, one after the
 rem   other until now), and waited for before that list goes to the card.
-rem - VICTORY_WIDE_SPIN=100 (shadow.rs): the kept threads, and the thread that
-rem   waits for them, stay awake up to 100 us before sleeping: 56 fork-joins a
-rem   frame waited 3.41 ms at the join, and a sleeping thread is woken in
-rem   50 us and more.
-set "MAXSET=!MAXSET! "VICTORY_FRONT_FEW=64" "VICTORY_SEND_BESIDE=1" "VICTORY_WIDE_SPIN=100""
-rem - VICTORY_WIDE_THREADS=8 (shadow.rs): eight kept threads, not seven
-rem   (three eighths of 20 logical processors): the polls and the sent
-rem   bytes above are more work for them.
-set "MAXSET=!MAXSET! "VICTORY_WIDE_THREADS=8""
+rem   (VICTORY_WIDE_SPIN=100 and VICTORY_WIDE_THREADS=8 were here from 21:48
+rem   to 23:39: the fork-joins' wait stayed 3.3-3.8 ms a frame with them, as
+rem   before, and threads kept awake take cores from the game's own: in the
+rem   23:39 run the submitting thread's preparing fell 3 ms in busy frames
+rem   and the frame did not, the game's own part growing 13.8 -> 15.7 ms.)
+set "MAXSET=!MAXSET! "VICTORY_FRONT_FEW=64" "VICTORY_SEND_BESIDE=1""
 rem - VICTORY_INPLACE_PROBE=1 (inplace.rs; a diagnostic): once at the start
 rem   a probe of what this PC's driver allows on 64 MB of our own memory, and
 rem   30 and 150 seconds in a census of how much of the title memory the
 rem   card copies could be opened in place. It opens none of the game's.
-set "MAXSET=!MAXSET! "VICTORY_INPLACE_PROBE=1""
+rem   (Done: the 22:27 census found 360 MB that could go in place, the
+rem   4 GB page pool refused. Left out of Max since.)
 rem Choice 5 only: VICTORY_INPLACE=1 (inplace.rs; 0 by default). Windows of
 rem title memory outside buffers, in private memory committed whole, are
 rem opened as a host heap and the card reads and writes them where they
@@ -565,6 +563,7 @@ rem size) does not stay on from an earlier start.
   for %%S in (!FASTSET!) do for /f "delims==" %%K in ("%%~S") do echo %%K=
   for %%S in (!MAXSET!) do for /f "delims==" %%K in ("%%~S") do echo %%K=
   for %%S in (!INPLACESET!) do for /f "delims==" %%K in ("%%~S") do echo %%K=
+  for %%K in (VICTORY_WIDE_SPIN VICTORY_WIDE_THREADS VICTORY_INPLACE_PROBE) do echo %%K=
   for %%K in (VICTORY_PLACED_READS VICTORY_PLACED_FILLS VICTORY_ASK_FIRST VICTORY_WAIT_SPIN VICTORY_LAND_BEFORE_REMAP) do echo %%K=
   for %%K in (VICTORY_TEXTURE_LOOK_ONCE VICTORY_DSTORAGE_STATS VICTORY_D3D12_BACKGROUND) do echo %%K=
 )
