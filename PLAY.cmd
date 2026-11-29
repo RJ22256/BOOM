@@ -323,13 +323,15 @@ rem about 2.3 GB of RAM held for the run; with 32 GB a long session otherwise
 rem nears paging, which is a stutter of its own. The old ones go behind the
 rem submissions still running.
 set "FASTSET=!FASTSET! "VICTORY_ALLOCATOR_TRIM=1""
-rem Title buffer copies in the card's memory up to 1 GB, not the 512 MB a card
-rem of 12 GB or less gets by default (shadow.rs, card_limits): in the PC's
-rem memory every load, store and atomic a shader makes on them crosses the
-rem bus. edsuuu/VI-BR-PORT 389b9747 measured 1 GB on an 8 GB card, 17 -> 18-19
-rem fps; VictoryUnified 2.0.0 runs 1536. With frame generation not loaded the
-rem 12 GB card has the room. Where the copies lie, not what they hold.
-set "FASTSET=!FASTSET! "VICTORY_CARD_BUFFERS_MB=1024""
+rem Title buffer copies in the card's memory up to 1.5 GB, not the 512 MB a
+rem card of 12 GB or less gets by default (shadow.rs, card_limits): in the
+rem PC's memory every load, store and atomic a shader makes on them crosses
+rem the bus. edsuuu/VI-BR-PORT 389b9747 measured 1 GB on an 8 GB card, 17 ->
+rem 18-19 fps. On the RTX 4070 SUPER (diagnostics build, Series S, same place,
+rem 29 Nov): 1 GB with BAR windows 17-19 fps, preparing 42-47 ms; 512 MB
+rem without them 11-14 fps, 53-65 ms. 1536 is VictoryUnified 2.0.0's value;
+rem with frame generation not loaded the card used about 8 GB of 10.6.
+set "FASTSET=!FASTSET! "VICTORY_CARD_BUFFERS_MB=1536""
 rem Windows (title memory outside buffers) in card memory the CPU maps, up to
 rem 1 GB (VICTORY_WINDOWS_BAR_MB, shadow.rs): needs Resizable BAR on in the
 rem BIOS; without it the layer says so in its log and nothing changes. A
