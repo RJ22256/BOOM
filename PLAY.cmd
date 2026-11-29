@@ -149,12 +149,13 @@ rem Balanced on the 12 GB card: in towns the CPU sets the frame rate either
 rem way, but on open water the card does (about 21 fps at Quality on a 4070
 rem SUPER), and frame generation needs some of the card's time and memory too.
 cls
-echo 4/11  DLSS upscaling
-echo   1. Quality       (sharper; a little slower on open water)
-echo   2. Balanced      (recommended for the RTX 4070 SUPER)
-echo   3. Performance   (fastest on the card)
-echo   4. DLAA          (native resolution, best looking, slowest)
-echo   5. Off           (the game's own upscaling; no frame generation then)
+echo 4/11  DLSS upscaling   (the scene's size: Series X at 2560x1440 / Series S at 1920x1080)
+echo   1. Quality             (1707x960 / 1280x720)
+echo   2. Balanced            (1485x835 / 1113x626)   recommended for the RTX 4070 SUPER
+echo   3. Performance         (1280x720 / 960x540)
+echo   4. DLAA                (native: 2560x1440 / 1920x1080, slowest)
+echo   5. Off                 (the game's own upscaling; no frame generation then)
+echo   6. Ultra Performance   (853x480 / 640x360, softest)
 set "A="
 set /p A=Choice [2]:
 set "C_DLSS=balanced"
@@ -162,6 +163,7 @@ if "%A%"=="1" set "C_DLSS=quality"
 if "%A%"=="3" set "C_DLSS=performance"
 if "%A%"=="4" set "C_DLSS=dlaa"
 if "%A%"=="5" set "C_DLSS=off"
+if "%A%"=="6" set "C_DLSS=ultraperformance"
 
 rem ---- 5. frame generation ----
 rem Not loaded by default in this profile: the frames counted are the ones

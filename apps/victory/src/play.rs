@@ -126,7 +126,9 @@ const KEPT: &[&str] = &[
 const FG_TYPES: [&str; 3] = ["auto", "dlss", "fsr"];
 
 const RESOLUTIONS: [&str; 5] = ["1440", "1080to1440", "4k", "wide", "ultrawide"];
-const DLSS_MODES: [&str; 5] = ["off", "dlaa", "quality", "balanced", "performance"];
+// Ultra performance: a third of the output each way (Series S: 640x360 for 1920x1080),
+// as `streamline::plan` already takes it (after trustno1-coder/VIctory-NVIDIA 36171a2).
+const DLSS_MODES: [&str; 6] = ["off", "dlaa", "quality", "balanced", "performance", "ultraperformance"];
 
 #[derive(clap::Args, Clone, Debug)]
 pub(crate) struct Play {
