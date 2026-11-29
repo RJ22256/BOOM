@@ -15,7 +15,7 @@ set "HOME_V=%LOCALAPPDATA%\victory"
 rem victory.exe keeps everything in VICTORY_HOME when it is set; so does this file.
 if defined VICTORY_HOME set "HOME_V=%VICTORY_HOME%"
 set "LAST=%HOME_V%\launcher-last.cmd"
-set "PROFILE=4070s-4"
+set "PROFILE=4070s-5"
 if not exist "%VX%" (
   echo victory.exe not found next to this file: %VX%
   pause & exit /b 1
@@ -365,6 +365,22 @@ rem faults-1 had 590 write faults a frame and as many re-protections. A
 rem store it does not understand opens the block as before. Unmeasured in
 rem this game on this PC, hence its own choice.
 set "MAXSET="VICTORY_COPY_BESIDE=1" "VICTORY_STORE_BESIDE=1""
+rem Max, from the busy street of 29 Nov 21:26 (Max on: 15-19 fps, the
+rem submitting thread 48 ms a frame):
+rem - VICTORY_FRONT_FEW=64 (host.rs): a flush in front of the steps of more
+rem   than 64 copies asks "nothing new" on the kept threads beside the
+rem   refreshes; at 256 every one of the 32 flushes a frame (about 195 copies
+rem   each) asked all of them one after the other on the submitting thread:
+rem   6,191 polls, 5.27 ms a frame.
+rem - VICTORY_SEND_BESIDE=1 (host/send.rs): the bytes sent up to the copies in
+rem   the card's memory are copied on the kept threads while the list that
+rem   sends them is recorded (2.99 ms and 2.22 ms a frame, one after the
+rem   other until now), and waited for before that list goes to the card.
+rem - VICTORY_WIDE_SPIN=100 (shadow.rs): the kept threads, and the thread that
+rem   waits for them, stay awake up to 100 us before sleeping: 56 fork-joins a
+rem   frame waited 3.41 ms at the join, and a sleeping thread is woken in
+rem   50 us and more.
+set "MAXSET=!MAXSET! "VICTORY_FRONT_FEW=64" "VICTORY_SEND_BESIDE=1" "VICTORY_WIDE_SPIN=100""
 
 rem ---- this start's switches, name=value (beside the fast ones) ----
 set "MINE="VICTORY_HDR=%C_HDR%" "VICTORY_PIPELINE_SAMPLER_TABLE=1""

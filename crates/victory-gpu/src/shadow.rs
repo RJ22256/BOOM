@@ -1948,6 +1948,83 @@ fn wide(jobs: Vec<Job>) {
     WIDE[2].fetch_add(waited.as_nanos() as u64, Ordering::Relaxed);
 }
 
+/// Copies begun on the kept threads while this thread does other work
+/// ([`copy_all_beside`]). Waiting for them ([`Beside::join`], or dropping
+/// it) has this thread take jobs off the queue too, as [`wide`] does.
+pub(crate) struct Beside(Option<Arc<(Mutex<usize>, std::sync::Condvar)>>);
+
+impl Beside {
+    /// Waits until the copies are done.
+    pub(crate) fn join(mut self) {
+        self.wait();
+    }
+
+    fn wait(&mut self) {
+        let Some(left) = self.0.take() else {
+            return;
+        };
+        let workers = workers();
+        loop {
+            let job = workers.jobs.lock().unwrap_or_else(|e| e.into_inner()).pop_front();
+            match job {
+                Some(job) => {
+                    workers.there.fetch_sub(1, Ordering::AcqRel);
+                    job()
+                }
+                None => break,
+            }
+        }
+        spin(|| left.0.try_lock().is_ok_and(|n| *n == 0));
+        let mut n = left.0.lock().unwrap_or_else(|e| e.into_inner());
+        while *n > 0 {
+            n = left.1.wait(n).unwrap_or_else(|e| e.into_inner());
+        }
+    }
+}
+
+impl Drop for Beside {
+    fn drop(&mut self) {
+        self.wait();
+    }
+}
+
+/// [`copy_all`], begun on the kept threads: the copies are done when the
+/// result is joined or dropped. Done here and now, as `copy_all` does them,
+/// when they are few (4 MiB or less: `copy_all` does those on this thread
+/// alone) or the 32:9 patch rewrites their sources.
+pub(crate) fn copy_all_beside(copies: Vec<(usize, usize, usize)>) -> Beside {
+    let bytes: usize = copies.iter().map(|c| c.2).sum();
+    if crate::aspect::target().is_some() || bytes <= 4 << 20 {
+        copy_all(copies);
+        return Beside(None);
+    }
+    let jobs = copy_jobs(copies);
+    let workers = workers();
+    let wake = jobs.len().min(wide_threads());
+    let left = Arc::new((Mutex::new(jobs.len()), std::sync::Condvar::new()));
+    {
+        let mut queue = workers.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        for job in jobs {
+            let left = left.clone();
+            workers.there.fetch_add(1, Ordering::AcqRel);
+            queue.push_back(Box::new(move || {
+                job();
+                let mut n = left.0.lock().unwrap_or_else(|e| e.into_inner());
+                *n -= 1;
+                if *n == 0 {
+                    left.1.notify_all();
+                }
+            }));
+        }
+    }
+    if wake >= wide_threads() {
+        workers.more.notify_all();
+    } else {
+        (0..wake).for_each(|_| workers.more.notify_one());
+    }
+    Beside(Some(left))
+}
+
 /// [`wide`], for the host's own work on host copies (a submission's
 /// refreshes, the merge of what shaders wrote to card copies).
 pub(crate) fn wide_run(jobs: Vec<Box<dyn FnOnce() + Send>>) {

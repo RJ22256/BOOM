@@ -182,8 +182,25 @@ struct Copy {
 
 /// Where a submission's bytes are taken to.
 pub(super) struct Own {
+    /// The long runs, still being copied into `memory` on the kept threads
+    /// ([`beside`]); [`Own::copied`] waits for them. (First: dropped, and
+    /// so waited for, before the memory is let go.)
+    copying: std::sync::Mutex<Option<crate::shadow::Beside>>,
     memory: Memory,
     copies: Vec<Copy>,
+}
+
+/// Whether a submission's long runs are copied into its memory on the kept
+/// threads while the submitting thread records the list that sends them,
+/// and waited for before that list goes to the card or the memory is kept
+/// (`VICTORY_SEND_BESIDE=1`; off by default: copied before the list is
+/// recorded). After 101Leafy's switch of the same name (VIctory-NVIDIA
+/// 059e5c5). A busy street on an RTX 4070 SUPER (29 Nov 21:26): taking the
+/// bytes 2.99 ms a frame, recording the list behind it 2.22 ms, one after
+/// the other on the submitting thread.
+fn beside() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_SEND_BESIDE").is_some_and(|v| v == "1"))
 }
 
 /// Runs whose pairs are one piece of work.
@@ -248,9 +265,14 @@ pub(super) fn take(host: &Host, dirty: &[(std::sync::Arc<Shadow>, Vec<(usize, us
     STATS[0].fetch_add(moves.iter().map(|m| m.2 as u64).sum(), Ordering::Relaxed);
     STATS[1].fetch_add(moves.len() as u64, Ordering::Relaxed);
     STATS[2].fetch_add(copies.iter().map(|c| u64::from(c.pairs.1)).sum(), Ordering::Relaxed);
-    crate::shadow::copy_all(moves);
+    let copying = if beside() {
+        Some(crate::shadow::copy_all_beside(moves))
+    } else {
+        crate::shadow::copy_all(moves);
+        None
+    };
     STATS[3].fetch_add(began.elapsed().as_micros() as u64, Ordering::Relaxed);
-    Some(Own { memory, copies })
+    Some(Own { copying: std::sync::Mutex::new(copying), memory, copies })
 }
 
 impl Own {
@@ -322,8 +344,20 @@ impl Own {
         }
     }
 
+    /// Waits for the long runs still being copied into the memory
+    /// ([`beside`]); its time is counted with taking them.
+    pub(super) fn copied(&self) {
+        let copying = self.copying.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(copying) = copying {
+            let began = std::time::Instant::now();
+            copying.join();
+            STATS[3].fetch_add(began.elapsed().as_micros() as u64, Ordering::Relaxed);
+        }
+    }
+
     /// The memory, to be kept until the submission has run.
     pub(super) fn memory(self) -> Memory {
+        self.copied();
         self.memory
     }
 }

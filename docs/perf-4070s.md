@@ -183,3 +183,23 @@ merged one is kept for its ray tracing.
   watched memory put in beside the guards: no fault, no protection change,
   no re-guarding; 590 faults a frame in run faults-1). Unmeasured here,
   hence a choice of its own.
+
+## 4070s-5 (29 Nov, evening)
+
+Max (4070s-4) held: no crash in 12 minutes. In light streets the
+submitting thread was 31.5 ms a frame (25-30 fps); in a busy one (7,700
+draws a frame) 48.4 ms (15-19 fps). Of the busy one: refreshes 12.8 ms
+(6,191 "nothing new" polls, 5.27 ms, one after the other on the
+submitting thread), copies in the card's memory 9.4 ms (taking the bytes
+2.99, recording the list 2.22), planning 6.0, putting title bytes under
+flights' writes 5.3, the write watch 4.7; 56 fork-joins waited 3.41 ms.
+
+New in Max:
+- `VICTORY_FRONT_FEW=64` (new switch, host.rs; 256 by default): flushes of
+  more than 64 copies poll on the kept threads, beside the refreshes.
+- `VICTORY_SEND_BESIDE=1` (new switch, host/send.rs and shadow.rs, after
+  101Leafy's 059e5c5 in VIctory-NVIDIA): the bytes sent up are copied on
+  the kept threads while the list is recorded; joined before the list goes
+  to the card, and before the memory is kept or let go.
+- `VICTORY_WIDE_SPIN=100` (existing): kept threads and the joining thread
+  awake up to 100 us before sleeping.

@@ -4963,6 +4963,10 @@ impl Host {
                     // never takes `QUEUE_ORDER`, so holding it here cannot
                     // deadlock.
                     send_thread::wait_idle();
+                    // (`VICTORY_SEND_BESIDE`: the bytes it sends are in.)
+                    if let Some(own) = &own {
+                        own.copied();
+                    }
                     let executing = std::time::Instant::now();
                     self.queue.ExecuteCommandLists(&[Some(list.cast()?)]);
                     lean::card_part(lean::CardPart::ExecuteSync, executing);
@@ -8747,6 +8751,19 @@ fn ahead_of_writes() -> bool {
 /// earlier than its step: the title's bytes are the same until a step writes
 /// title memory, and behind such a step everything is asked for again, as it
 /// was.
+/// Above how many copies a flush in front of the steps asks each copy's
+/// "nothing new" on the kept threads, beside the refreshes, and not one
+/// after the other on the submitting thread first (`VICTORY_FRONT_FEW=<n>`,
+/// 1 to 4096; 256 by default). A busy street on an RTX 4070 SUPER / 12700KF
+/// (29 Nov 21:26): 32 such flushes a frame of some 195 copies each, 6,191
+/// polls taking 5.27 ms, all of it on the submitting thread, below 256.
+fn front_few() -> usize {
+    static FEW: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *FEW.get_or_init(|| {
+        std::env::var("VICTORY_FRONT_FEW").ok().and_then(|v| v.trim().parse::<usize>().ok()).map_or(256, |n| n.clamp(1, 4096))
+    })
+}
+
 fn refresh_front() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     ahead_of_writes() && (joins_asked().0 > 1 || *ON.get_or_init(|| crate::switch::on("VICTORY_REFRESH_FRONT")))
@@ -9314,10 +9331,9 @@ impl Batch {
         let started = std::time::Instant::now();
         let before = [0, 2].map(|i| PREPARING[i].load(Ordering::Relaxed));
         // Those known to copy nothing are said so here, unless they are very
-        // many: then beside the others.
-        const FEW: usize = 256;
+        // many: then beside the others ([`front_few`]).
         let mut spans = spans;
-        let many = spans.len() > FEW;
+        let many = spans.len() > front_few();
         if !many {
             let all = spans.len();
             spans.retain(|(shadow, from, to)| !lean::polled(lean::Poll::Front, shadow, *from, *to - *from));
