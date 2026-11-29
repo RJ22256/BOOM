@@ -19,6 +19,15 @@ use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
+
+/// The global allocator (`mimalloc` feature, on by default; Cargo.toml says why). What the
+/// program does is the same either way: only where its own heap memory comes from changes.
+/// The title's memory is not ours to allocate and is not touched. A build without it:
+/// `--no-default-features` (the build workflow makes one, victory-heap.exe). Not in a
+/// diagnostics build: there `copystat` counts every allocation with an allocator of its own.
+#[cfg(all(feature = "mimalloc", not(feature = "diagnostics")))]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 use clap::{Parser, Subcommand, ValueEnum};
 
 /// The Direct3D 12 runtime this program asks Windows for: Microsoft's D3D12

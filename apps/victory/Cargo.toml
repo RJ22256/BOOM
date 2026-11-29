@@ -20,6 +20,11 @@ blake3.workspace = true
 memchr.workspace = true
 clap.workspace = true
 walkdir.workspace = true
+# mimalloc (MIT) as the global allocator, in place of the Windows heap (`mimalloc` feature,
+# on by default): VictoryUnified 2.0.0 (Keel62155, GPL-3.0-or-later) sampled the submitting
+# thread and found about a quarter of it in the Windows heap (allocate, free, the heap's lock,
+# shared by some 30 busy threads). Same version as there.
+mimalloc = { version = "0.1.52", default-features = false, optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true
@@ -29,6 +34,8 @@ tempfile.workspace = true
 windows-sys = { workspace = true, features = ["Win32_UI_WindowsAndMessaging"] }
 
 [features]
+default = ["mimalloc"]
+mimalloc = ["dep:mimalloc"]
 # Debug-level logs and the debugging switches (frame capture, stack dumps,
 # the host debug layer, scripted keys). Off in a plain release build.
 diagnostics = [

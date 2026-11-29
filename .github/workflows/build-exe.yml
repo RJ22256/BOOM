@@ -10,7 +10,7 @@ name: Build victory.exe
 on:
   workflow_dispatch:
   push:
-    branches: [main, perf-4070s]
+    branches: [main, perf-4070s, vnv-merge]
 
 permissions:
   contents: read
