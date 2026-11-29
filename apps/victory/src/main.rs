@@ -23,7 +23,9 @@ use anyhow::Result;
 /// program does is the same either way: only where its own heap memory comes from changes.
 /// The title's memory is not ours to allocate and is not touched. A build without it:
 /// `--no-default-features` (the build workflow makes one, victory-heap.exe).
-#[cfg(feature = "mimalloc")]
+/// Not in a diagnostics build: there `copystat` counts every allocation with an allocator
+/// of its own over the Windows heap, and a program has one.
+#[cfg(all(feature = "mimalloc", not(feature = "diagnostics")))]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 use clap::{Parser, Subcommand, ValueEnum};
