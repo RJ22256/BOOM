@@ -381,6 +381,10 @@ rem   waits for them, stay awake up to 100 us before sleeping: 56 fork-joins a
 rem   frame waited 3.41 ms at the join, and a sleeping thread is woken in
 rem   50 us and more.
 set "MAXSET=!MAXSET! "VICTORY_FRONT_FEW=64" "VICTORY_SEND_BESIDE=1" "VICTORY_WIDE_SPIN=100""
+rem - VICTORY_WIDE_THREADS=8 (shadow.rs): eight kept threads, not seven
+rem   (three eighths of 20 logical processors): the polls and the sent
+rem   bytes above are more work for them.
+set "MAXSET=!MAXSET! "VICTORY_WIDE_THREADS=8""
 
 rem ---- this start's switches, name=value (beside the fast ones) ----
 set "MINE="VICTORY_HDR=%C_HDR%" "VICTORY_PIPELINE_SAMPLER_TABLE=1""
