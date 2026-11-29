@@ -28,6 +28,13 @@ off by default in the code:
 - `VICTORY_PLACED_FILLS=1`: on an RTX 3060 12 GB, waits for flights 72 ->
   0.1 ms, median frame 192.6 -> 100.8 ms.
 - `VICTORY_FAULT_UNLOCKED=1`: for the guards' lock of the profile below.
+- `VICTORY_ASK_FIRST=1`: the write watch's asking (4.3-5.4 ms a frame on the
+  frame's thread) begun on its own thread beside the planning (5.8-18.5 ms).
+- `VICTORY_WAIT_SPIN=200`: the submitting thread waits awake for its helpers'
+  last piece, 200 us at most; asleep it was woken late, 2-4 ms a frame.
+- Left out: `VICTORY_WC_BAR` (one copy in BAR memory for write-combined
+  buffers): the family of `VICTORY_WC_NO_BACK` without its size floor, which
+  took a 4070 SUPER's cutscenes near black (stale exposure read back).
 - `VICTORY_THIN_THREADS=6`, `VICTORY_CARD_BUFFERS_MB=1536`,
   `VICTORY_WINDOWS_BAR_MB=1024`, as before.
 

@@ -240,8 +240,8 @@ rem ---- 8. speed ----
 cls
 echo 8/9  Speed settings
 echo   1. Fast: the release's own settings, plus six list threads, more of the
-echo      title's memory on the card, fills served on the card and write faults
-echo      without the lock   (recommended)
+echo      title's memory on the card, fills served on the card, write faults
+echo      without the lock, and less waiting on the submitting thread   (recommended)
 echo   2. Plain: the release's own settings only   (try this if the picture breaks)
 set "A="
 set /p A=Choice [1]:
@@ -303,6 +303,19 @@ rem player's profile (RTX 4070 SUPER, 12700KF, 29 Nov) some 8,000 samples of
 rem all threads waited for that lock, 5,254 of them the title's own threads in
 rem the fault handler, and the submitting thread 8.6 % of its time.
 set "FASTSET=!FASTSET! "VICTORY_FAULT_UNLOCKED=1""
+rem A submission's one asking of the write watch begun on a thread of its
+rem own as soon as the submission has the lock, beside the planning of the
+rem steps done on the card (VICTORY_ASK_FIRST, watch.rs; off by default): the
+rem asking is 4.3-5.4 ms a frame on the thread a frame waits for, the planning
+rem ahead of it 5.8-18.5 ms (session 2026-11-28 00:45). watch.rs says why
+rem nothing written is missed.
+set "FASTSET=!FASTSET! "VICTORY_ASK_FIRST=1""
+rem The submitting thread waits awake, 200 microseconds at most, for the last
+rem of the work it spread over helpers before it sleeps (VICTORY_WAIT_SPIN,
+rem shadow.rs; 0 by default): woken, a thread is not running for 50 us and
+rem more, 95 times a frame, 2 to 4 ms a frame on the frame's chain (timeline
+rem of 2026-11-27). Timing only; the helpers themselves still sleep.
+set "FASTSET=!FASTSET! "VICTORY_WAIT_SPIN=200""
 
 rem ---- this start's switches, name=value (beside the fast ones) ----
 if "%C_WIN%"=="full" (set "MINE="VICTORY_FULLSCREEN=1"") else (set "MINE="VICTORY_FULLSCREEN=0"")
