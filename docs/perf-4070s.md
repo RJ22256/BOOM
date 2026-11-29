@@ -164,3 +164,22 @@ How to test a change: the normal build for frames a second (F3, the same
 place each time, after the first start's restart), `victory-diag.exe play`
 (the diagnostics build, from a command window in the game folder) for the
 copy statistics, and the newest log from `%LOCALAPPDATA%\victory\logs`.
+
+## 4070s-4 (29 Nov, after the merged base was measured)
+
+The merged base (vnv-merge) ran slower on this PC: the submitting thread
+48.7 ms a frame with its fast set and 51.4 with Plain, against 42.0 here.
+It lacks this line's send thread, memory, refresh and pipeline-pieces work
+(none of those switches exist there), and its own gains (planning 5.4 ->
+2.9 ms) do not make up for it. This line stays the one for frame rate; the
+merged one is kept for its ray tracing.
+
+- Fast gains `VICTORY_FAULT_UNLOCKED=1`. The profile of 29 Nov: some 8,000
+  samples waited for the guards' lock (the game's threads 5,126 in their
+  fault handler, the refresh helpers 1,378, the submitting thread 899, 8.6 %
+  of its time), behind the faults' own protection changes.
+- A fourth speed choice, Max: Fast plus `VICTORY_COPY_BESIDE=1` and
+  `VICTORY_STORE_BESIDE=1` (the game's copies and faulting stores into
+  watched memory put in beside the guards: no fault, no protection change,
+  no re-guarding; 590 faults a frame in run faults-1). Unmeasured here,
+  hence a choice of its own.

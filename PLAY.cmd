@@ -15,7 +15,7 @@ set "HOME_V=%LOCALAPPDATA%\victory"
 rem victory.exe keeps everything in VICTORY_HOME when it is set; so does this file.
 if defined VICTORY_HOME set "HOME_V=%VICTORY_HOME%"
 set "LAST=%HOME_V%\launcher-last.cmd"
-set "PROFILE=4070s-3"
+set "PROFILE=4070s-4"
 if not exist "%VX%" (
   echo victory.exe not found next to this file: %VX%
   pause & exit /b 1
@@ -271,11 +271,14 @@ echo 10/11  Speed settings
 echo   1. Fast: pipelines from pieces, parallel submitting thread   (recommended)
 echo   2. Plain: the official release's settings only
 echo   3. Fast + the game's own ray tracing   (EXPERIMENTAL: 5-8 fps on an RTX 5090, less here)
+echo   4. Max: Fast, and the game's writes to watched memory done without a
+echo      fault (EXPERIMENTAL: fewer stalls; if it crashes or glitches, use 1)
 set "A="
 set /p A=Choice [1]:
-set "C_FAST=1" & set "C_RT=0"
+set "C_FAST=1" & set "C_RT=0" & set "C_MAX=0"
 if "%A%"=="2" set "C_FAST=0"
 if "%A%"=="3" set "C_RT=1"
+if "%A%"=="4" set "C_MAX=1"
 
 rem ---- 11. shader pre-compiling ----
 cls
@@ -345,6 +348,23 @@ rem 212 ms of CPU time a frame, beside a submitting thread busy 41.7 of 42 ms,
 rem on a CPU of 8 fast cores. VictoryUnified 2.0.0 measured 6 / 8 / 12 / 16
 rem threads at 50.2 / 60.2 / 63.1 / 71.5 ms a frame (4: as 6), and ships 6.
 set "FASTSET=!FASTSET! "VICTORY_THIN_THREADS=6""
+rem A write fault on a watched block opens it without the guards' lock
+rem (VICTORY_FAULT_UNLOCKED, watch.rs; off by default). In the profile of
+rem 29 Nov (RTX 4070 SUPER, 12700KF, this build's diagnostics twin) about
+rem 8,000 samples of all threads waited for that lock: 5,126 the game's own
+rem threads in its fault handler, 1,378 the helpers doing the refreshes,
+rem 899 the submitting thread (8.6 % of its time, about 3.6 ms a frame);
+rem the holders were mostly the faults' own protection changes.
+set "FASTSET=!FASTSET! "VICTORY_FAULT_UNLOCKED=1""
+rem Max only: the game's memcpy/memmove/memset and its single faulting
+rem stores put their bytes in beside the guards (titlewrite.rs,
+rem VICTORY_COPY_BESIDE / VICTORY_STORE_BESIDE; off by default). The block
+rem stays read-only, so neither the fault's protection change (about 5 us,
+rem one at a time process-wide) nor the next re-guarding is made: run
+rem faults-1 had 590 write faults a frame and as many re-protections. A
+rem store it does not understand opens the block as before. Unmeasured in
+rem this game on this PC, hence its own choice.
+set "MAXSET="VICTORY_COPY_BESIDE=1" "VICTORY_STORE_BESIDE=1""
 
 rem ---- this start's switches, name=value (beside the fast ones) ----
 set "MINE="VICTORY_HDR=%C_HDR%" "VICTORY_PIPELINE_SAMPLER_TABLE=1""
@@ -355,6 +375,7 @@ if "%C_WIN%"=="full" (set "MINE=!MINE! "VICTORY_FULLSCREEN=1"") else (set "MINE=
 if "%C_RT%"=="1" set "MINE=!MINE! "VICTORY_RT_NATIVE=1""
 if "%C_MFG%"=="1" if not "%C_FG%"=="none" set "MINE=!MINE! "VICTORY_MFG_UNLOCKER=1""
 if "%C_FAST%"=="1" set "MINE=!MINE! !FASTSET!"
+if "%C_MAX%"=="1" set "MINE=!MINE! !MAXSET!"
 
 rem ---- build the command ----
 set "ARGS=--res %C_RES% --dlss %C_DLSS% --fps %C_FPS%"
@@ -461,6 +482,7 @@ set "C_FPS=30"
 set "C_REFLEX=boost"
 set "C_FAST=1"
 set "C_RT=0"
+set "C_MAX=0"
 set "C_PRELOAD=auto"
 set "C_TUNED=%PROFILE%"
 exit /b 0
@@ -476,6 +498,7 @@ exit /b 0
   echo set "C_FPS=%C_FPS%"
   echo set "C_FAST=%C_FAST%"
   echo set "C_RT=%C_RT%"
+  echo set "C_MAX=%C_MAX%"
   echo set "C_UI=%C_UI%"
   echo set "C_WIN=%C_WIN%"
   echo set "C_REFLEX=%C_REFLEX%"
@@ -495,6 +518,8 @@ rem size) does not stay on from an earlier start.
   for %%K in (VICTORY_MENU_RES VICTORY_MENU_DLSS VICTORY_MENU_FRAMEGEN VICTORY_MENU_FPS VICTORY_MENU_CONSOLE) do echo %%K=
   for %%K in (VICTORY_HDR VICTORY_DISPLAY_WIDE VICTORY_RT_NATIVE VICTORY_UI_LETTERBOX VICTORY_FULLSCREEN VICTORY_REFLEX VICTORY_PIPELINE_SAMPLER_TABLE VICTORY_MFG_UNLOCKER) do echo %%K=
   for %%S in (!FASTSET!) do for /f "delims==" %%K in ("%%~S") do echo %%K=
+  for %%S in (!MAXSET!) do for /f "delims==" %%K in ("%%~S") do echo %%K=
+  for %%K in (VICTORY_PLACED_READS VICTORY_PLACED_FILLS VICTORY_ASK_FIRST VICTORY_WAIT_SPIN VICTORY_LAND_BEFORE_REMAP) do echo %%K=
   for %%K in (VICTORY_TEXTURE_LOOK_ONCE VICTORY_DSTORAGE_STATS VICTORY_D3D12_BACKGROUND) do echo %%K=
 )
 rem (Case-sensitive on purpose: findstr misses lines with /i and several
@@ -639,6 +664,7 @@ if "%C_HDR%"=="1" set "S_HDR=on"
 set "S_SPEED=plain"
 if "%C_FAST%"=="1" set "S_SPEED=fast"
 if "%C_RT%"=="1" set "S_SPEED=fast + ray tracing (experimental)"
+if "%C_MAX%"=="1" set "S_SPEED=max (experimental)"
 set "S_WIN=fullscreen, no border"
 if "%C_WIN%"=="window" set "S_WIN=in a window"
 set "S_UI=16:9 in the middle"
