@@ -239,9 +239,10 @@ if "%A%"=="2" set "C_RT=1"
 rem ---- 8. speed ----
 cls
 echo 8/9  Speed settings
-echo   1. Fast: the release's own settings, plus six list threads and more of the
-echo      title's memory on the card   (recommended)
-echo   2. Plain: the release's own settings only
+echo   1. Fast: the release's own settings, plus six list threads, more of the
+echo      title's memory on the card, fills served on the card and write faults
+echo      without the lock   (recommended)
+echo   2. Plain: the release's own settings only   (try this if the picture breaks)
 set "A="
 set /p A=Choice [1]:
 set "C_FAST=1"
@@ -284,6 +285,24 @@ rem Six threads translate the title's command lists, not eight (list/thin.rs):
 rem VictoryUnified 2.0.0 measured 6 / 8 / 12 / 16 at 50.2 / 60.2 / 63.1 / 71.5
 rem ms a frame; on the 12700KF they took 204-212 ms of CPU a frame at eight.
 set "FASTSET=!FASTSET! "VICTORY_THIN_THREADS=6""
+rem A fill behind a copy at its place in a list, reading only what the copy
+rem writes, done on the card from the bytes the copy reads
+rem (VICTORY_PLACED_READS, host/card_steps.rs), not refused until the flights
+rem land: on an RTX 4070 SUPER, the opening's boat cutscene, those refusals
+rem cost 9-14 ms of every frame of the submitting thread (runs v2q and cloud4,
+rem 27 Nov: 37.9 ms a frame where the title asks for 33.3). Off by default.
+set "FASTSET=!FASTSET! "VICTORY_PLACED_READS=1""
+rem The fuller form (VICTORY_PLACED_FILLS, F1's CONSTANTS AFTER PLACED
+rem COPIES): the fill's own constant view points at the copy's destination on
+rem the card; on an RTX 3060 12 GB (Series X, 1440p) waits for flights 72 ->
+rem 0.1 ms, the median frame 192.6 -> 100.8 ms. Off by default.
+set "FASTSET=!FASTSET! "VICTORY_PLACED_FILLS=1""
+rem A write fault on a guarded block opens it without the guards' lock
+rem (VICTORY_FAULT_UNLOCKED, watch.rs; off by default, new on 26 Nov): in the
+rem player's profile (RTX 4070 SUPER, 12700KF, 29 Nov) some 8,000 samples of
+rem all threads waited for that lock, 5,254 of them the title's own threads in
+rem the fault handler, and the submitting thread 8.6 % of its time.
+set "FASTSET=!FASTSET! "VICTORY_FAULT_UNLOCKED=1""
 
 rem ---- this start's switches, name=value (beside the fast ones) ----
 if "%C_WIN%"=="full" (set "MINE="VICTORY_FULLSCREEN=1"") else (set "MINE="VICTORY_FULLSCREEN=0"")
