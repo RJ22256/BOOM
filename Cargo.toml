@@ -75,7 +75,7 @@ debug = "line-tables-only"
 # One unit a crate and inlining across crates: the thread that prepares
 # submissions spends its frame in small calls from victory-gpu into
 # victory-hle and victory-shader and back.
-lto = "thin"
+lto = "fat"
 codegen-units = 1
 
 # The development build: release code generation plus the `diagnostics`

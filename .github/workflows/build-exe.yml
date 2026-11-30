@@ -1,14 +1,13 @@
 name: Build victory.exe
 
-# The release victory.exe of the neo branch: KyleS98/VIctory-Neo at 2b5601a
-# (30 Nov 2026), built here from source so it can be tried beside BOOM's own
-# perf-4070s line on the same PC. Actions, this workflow, then the run's
-# "victory-neo" download: victory.exe, its symbols, and PLAY-NEO.cmd.
+# BOOM's "combo" branch: KyleS98/VIctory-Neo (2b5601a) with BOOM's measured
+# changes (PLAY-COMBO.cmd says which), built from source. Actions, this
+# workflow, then the run's "victory-combo" download.
 
 on:
   workflow_dispatch:
   push:
-    branches: [neo]
+    branches: [combo]
 
 permissions:
   contents: read
@@ -36,10 +35,10 @@ jobs:
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item target/release/victory.exe out/victory.exe
           Copy-Item target/release/victory.pdb out/victory.pdb
-          Copy-Item PLAY-NEO.cmd out/PLAY-NEO.cmd
+          Copy-Item PLAY-COMBO.cmd out/PLAY-COMBO.cmd
           Get-FileHash out/victory.exe -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: victory-neo
+          name: victory-combo
           path: out/
           if-no-files-found: error

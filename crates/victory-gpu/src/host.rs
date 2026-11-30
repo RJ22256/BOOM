@@ -9481,6 +9481,20 @@ fn ahead_of_writes() -> bool {
 /// earlier than its step: the title's bytes are the same until a step writes
 /// title memory, and behind such a step everything is asked for again, as it
 /// was.
+/// Above how many copies a flush in front of the steps asks each copy's
+/// "nothing new" on the kept threads, beside the refreshes, and not one
+/// after the other on the submitting thread first (`VICTORY_FRONT_FEW=<n>`,
+/// 1 to 4096; 256 by default). From BOOM's perf-4070s line: a busy street
+/// on an RTX 4070 SUPER / 12700KF had 32 such flushes a frame of about 195
+/// copies, 6,191 polls a frame taking 5.27 ms, all on the submitting thread;
+/// at 64 the refreshes there went from 11.3 to 9.0 ms a frame.
+fn front_few() -> usize {
+    static FEW: OnceLock<usize> = OnceLock::new();
+    *FEW.get_or_init(|| {
+        std::env::var("VICTORY_FRONT_FEW").ok().and_then(|v| v.trim().parse::<usize>().ok()).map_or(256, |n| n.clamp(1, 4096))
+    })
+}
+
 fn refresh_front() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     ahead_of_writes() && (joins_asked().0 > 1 || *ON.get_or_init(|| crate::switch::on("VICTORY_REFRESH_FRONT")))
@@ -9869,10 +9883,9 @@ impl Batch {
         let started = std::time::Instant::now();
         let before = [0, 2].map(|i| PREPARING[i].load(Ordering::Relaxed));
         // Those known to copy nothing are said so here, unless they are very
-        // many: then beside the others.
-        const FEW: usize = 256;
+        // many: then beside the others ([`front_few`]).
         let mut spans = spans;
-        let many = spans.len() > FEW;
+        let many = spans.len() > front_few();
         if !many {
             let all = spans.len();
             spans.retain(|(shadow, from, to)| !shadow.nothing_new(*from, *to - *from));
