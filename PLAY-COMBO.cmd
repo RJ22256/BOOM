@@ -16,7 +16,16 @@ rem                               on the VIctory-NVIDIA base here)
 rem   VICTORY_CARD_BUFFERS_MB=1536, VICTORY_CARD_BUFFERS_MIN_KB=64,
 rem   VICTORY_WINDOWS_BAR_MB=1024 more of the game's buffers on the card
 rem                               (11-14 -> 17-19 fps on the perf-4070s line)
-rem and fat LTO in the build.
+rem and fat LTO in the build. Guesses, from Neo's own measurements on its PC
+rem (docs/speed-methods.md), not yet run on a 12700KF:
+rem   VICTORY_THIN_THREADS=4      four threads translating the game's lists,
+rem                               not eight: 39.4 against 38.4 fps there, the
+rem                               preparing thread 22.8 ms a frame against
+rem                               24.4, fewer threads beside the game's own
+rem   VICTORY_LAZY_COMPARE_MB=64, VICTORY_LAZY_NARROW=1  big card copies
+rem                               compared only where written lately: 40.0-
+rem                               40.1 against 39.0-39.4 there, the picture
+rem                               the same cell by cell
 rem Put this file and this build's victory.exe in a folder of their own, with
 rem a game-folder.txt holding the path of your game folder.
 rem Nothing is written into the game folder; caches, logs and settings go to
@@ -38,6 +47,7 @@ if not exist "%GAME%\game_scarlett_master.exe" (
 )
 set "BOOM=--set VICTORY_FRONT_FEW=64 --set VICTORY_COPY_BESIDE=1 --set VICTORY_ASK_FIRST=1"
 set "BOOM=%BOOM% --set VICTORY_CARD_BUFFERS_MB=1536 --set VICTORY_CARD_BUFFERS_MIN_KB=64 --set VICTORY_WINDOWS_BAR_MB=1024"
+set "BOOM=%BOOM% --set VICTORY_THIN_THREADS=4 --set VICTORY_LAZY_COMPARE_MB=64 --set VICTORY_LAZY_NARROW=1"
 set "REMAP=--set VICTORY_LAND_BEFORE_REMAP=0"
 if /i "%~1"=="neo" (set "BOOM=" & set "REMAP=")
 if /i "%~1"=="safe" set "REMAP="
