@@ -18,7 +18,7 @@ set "HOME_V=%LOCALAPPDATA%\victory"
 rem victory.exe keeps everything in VICTORY_HOME when it is set; so does this file.
 if defined VICTORY_HOME set "HOME_V=%VICTORY_HOME%"
 set "LAST=%HOME_V%\launcher-last.cmd"
-set "PROFILE=4070s-7"
+set "PROFILE=4070s-8"
 if not exist "%VX%" (
   echo victory.exe not found next to this file: %VX%
   pause & exit /b 1
@@ -390,6 +390,15 @@ rem   before, and threads kept awake take cores from the game's own: in the
 rem   23:39 run the submitting thread's preparing fell 3 ms in busy frames
 rem   and the frame did not, the game's own part growing 13.8 -> 15.7 ms.)
 set "MAXSET=!MAXSET! "VICTORY_FRONT_FEW=64" "VICTORY_SEND_BESIDE=1""
+rem - VICTORY_CARD_AWAKE=0 (host/awake.rs; this release starts it at 1): the
+rem   compute job kept running between submissions to hold the card's clocks
+rem   up took a tenth of the card on an RTX 3090 Ti (KyleS98/VIctory-Neo,
+rem   docs/neo-changes.md item 4, which turned it off). In the 23:39 run the
+rem   card had become a limit in busy frames (8.9 ms of a 59 ms frame on the
+rem   GPU, the submitting thread waiting for it 5.1 ms). For the clocks, set
+rem   the NVIDIA Control Panel's Power management mode to "Prefer maximum
+rem   performance" for victory.exe.
+set "MAXSET=!MAXSET! "VICTORY_CARD_AWAKE=0""
 rem - VICTORY_INPLACE_PROBE=1 (inplace.rs; a diagnostic): once at the start
 rem   a probe of what this PC's driver allows on 64 MB of our own memory, and
 rem   30 and 150 seconds in a census of how much of the title memory the
