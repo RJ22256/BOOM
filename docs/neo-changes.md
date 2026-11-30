@@ -1,0 +1,718 @@
+# What Neo adds, change by change
+
+The full list behind the summary in the [README](../README.md#what-neo-adds): every change Neo makes on top of
+the tree it is built on, in the order it was made, with what was measured for it. Measured on one PC unless
+said otherwise: GeForce RTX 3090 Ti 24 GB (driver 616.92), Ryzen 9 9950X3D, 64 GB RAM, Windows 11.
+
+Changes on top of the tree it is built on, each measured in the game on the
+PC above. The first three were sent to that project as pull requests; the
+others have not been sent yet:
+
+1. **The Series S profile keeps the title's own upscaler** where no DLSS is
+   set up. The title picks FSR 4 on a Series S; translated, that is the
+   dearer of the two. 28.5 to 30.9 frames a second in the cell, 88 to 38 MB
+   of title memory copied a frame. (With DLSS or frame generation set up the
+   title's FidelityFX path is left as it is: they need it.)
+2. **A pipeline cache left by other launches is dropped once.** Here a cache
+   filled by launches of other configurations drew a shirt without its
+   print, and a fresh one drew it right. Neo drops a cache it has not
+   written its list of static samplers beside, once; every launch then
+   makes those samplers in the same order. That order is what goes wrong
+   on fxceless's tree ([measured](https://github.com/fxceless/victory-fork/issues/1459)),
+   but on this tree pipelines with static samplers never come from the
+   cache, so **the cause of the missing print here is not known yet**: the
+   fresh cache is what fixed it, not the order. (Pull request in draft
+   until that is tested.)
+3. **The console's per-lane descriptor loops run once instead of once per
+   distinct value** (a [pull request](https://github.com/trustno1-coder/VIctory-NVIDIA/pull/458),
+   in draft). The translator proves only some of these loops and runs the
+   rest as loops that cost four group barriers a pass on a card whose waves
+   are half as wide as the console's. A check of the loop's shape proves
+   32,106 more of them: the title's commands take the card 24.4 ms a frame
+   in the cell where they took 27.6 (each command timed on its own), one
+   program alone 3.5 ms less. It was out of the build for a day because a
+   wall in the cell showed a dark patch in 3 runs of 5 with it; the patch
+   turns up as often without it (see above), so it is back in.
+4. **The layer's threads stopped standing in each other's way** (28
+   November). A timeline of the frame showed where they did:
+   - The eight threads that record the title's lists each lost 3.3 of the
+     22 ms a frame they work waiting for one lock, to hand back objects the
+     title had let go of. Each now has a queue of its own.
+   - On a processor of two dies the title keeps its threads on one die
+     (its own choice of sixteen processors) and the layer's ran on both,
+     half the time beside the title's, whose main thread's own work is the
+     longest part of a frame. They now keep to the other die
+     (`VICTORY_OWN_CPUS=auto`), and the lists are translated by four
+     threads there where eight ran everywhere.
+   - Five to eight of the title's threads at a time stood 2 ms and more in
+     their write faults behind the write tracker's lock
+     (`VICTORY_FAULT_UNLOCKED=1`, a switch of the tree's, now on), a store
+     that faults is done beside the guard (`VICTORY_STORE_BESIDE=1`, the
+     same), and a fault asks about its one page where it asked about a
+     region of hundreds of megabytes (17 to 3 ms a frame of the title's
+     threads' time).
+   - The loop that kept the card's clocks up took a tenth of the card here
+     (`VICTORY_CARD_AWAKE=0`).
+   Together with the loops above: 30.7 to 38.9 frames a second in the cell,
+   the same draws, the picture the same within what two runs differ by.
+   What limits it now, each at about 25 ms a frame: the title's own main
+   thread (22 ms of its own work), the layer's thread that prepares the
+   card's work (23 ms), and the card (23 ms). (A later test took the card
+   off that list: with half the pixels to draw the frame rate is the same.)
+5. **The game keeps its speed above 30 frames a second**, and **keyboard and
+   mouse** (both above).
+6. **Rooms without the white glow** (28 November). In the first house of the
+   story a terrarium's glass was a white box, a table top, a patch of floor,
+   a microwave's door and a wall clock were white, and white specks stood in
+   the air. Two things, both the sky's light getting into a room because the
+   title's rays, which would find the walls, do not run:
+   - The reflections the title resolves after tracing hold the sky's light.
+     [Ahyildiz's change](https://github.com/trustno1-coder/VIctory-NVIDIA/pull/818)
+     (from TaynanGT/Vice-Tay and Serph91P's work on avatarmanz's tree, an
+     idea of beloooo's) holds them to the light around; Neo has it on. With
+     it the glass is clear, the snake behind it is seen, and table, floor,
+     door and clock are as they should be.
+   - The dust in the air takes its light from a volume the title's rays
+     fill, which held the sky's light too. `VICTORY_AMBIENT_ALPHA` (new in
+     Neo) bounds it as the tree bounds the air's light: in a dark part of the
+     picture 20 specks without it, 3 with it.
+   Each was flipped on and off inside one run, in one view, because that
+   save starts in a room of its own choosing every time; on the deck outside
+   the picture is the same with and without, but for a glass door that is
+   darker. Neither costs frame rate that can be measured (39.3 against 39.4
+   in the cell).
+7. **The tree it is built on, as of 28 November** (its `main` at `63b902f`):
+   frames are shown as soon as they are presented (38.5 against 37.7 here),
+   the keyboard's stand-in pad reads its letter keys by their place, not
+   by their letter, and there are fixes to shaders and to the loader. One of its new defaults is left off: the memory stack
+   (`VICTORY_SLOT_EVICT`, `VICTORY_ALLOCATOR_TRIM`, `VICTORY_BUDGET_PACK`)
+   ran 38.5 frames a second here where 39.4 ran without, and the process
+   held as much memory either way.
+
+8. **Mirrors reflect** (28 November, evening). The bathroom mirror of the
+   first house showed the sky. The title draws what a mirror shows as a
+   second view of its own, and two things kept that view empty and then
+   black:
+   - The title marks the mirror's pixels by writing the view's depth image
+     from a pixel program, in the same list of commands that then draws the
+     view against it. The layer keeps such writes beside the depth image and
+     brought them over only when the list closed, so every draw of the view
+     was tested against the image as it had been and drew nothing. They are
+     now brought over before the next draw that tests against the image.
+     (invismann's
+     [pull request 1541](https://github.com/trustno1-coder/VIctory-NVIDIA/pull/1541)
+     to the tree this is built on does the same thing more generally, found
+     independently; it had not been tied to mirrors.)
+   - The title lights the view from the probes its rays fill, so without
+     the rays the view had the sun's direct light alone: a black room.
+     Right before the title draws the sky into the view, Neo adds the light
+     around (what the estimate gives the room itself) times each surface's
+     own colour. `VICTORY_MIRROR_AMBIENT=<multiple>` scales it, `0` turns it
+     off.
+   The mirror now shows the character and the room behind him, about as
+   bright as the room beside it; its light has no direction, so faces in it
+   are flatter than on the console. Checked in that bathroom at 1920x1080 and
+   at 2560x1440. The cell ran 38.8 frames a second in one run where the
+   builds before ran 39.0 to 39.5, and 32.9 against 32.3 to 32.5 at
+   2560x1440 with frame generation: no cost that stands out of the runs'
+   own spread.
+9. **2560x1440.** The interface is the right size there (menus and HUD were
+   1.5 times too large): Remorc-e's
+   [pull request 541](https://github.com/trustno1-coder/VIctory-NVIDIA/pull/541)
+   is carried. New in Neo, and experimental: the Series S profile with a
+   2560x1440 picture (`--series-s --s-1440`), which is that console's
+   lighter scene shown at the larger size.
+10. **For the title's own rays** (`VICTORY_BVH_BUILDER=1`, still off):
+    gtport646 found ([issue 3](https://github.com/KyleS98/VIctory-Neo/issues/3))
+    that one program of 64-lane waves, which sums the shader bins' offsets,
+    was run as two halves each summing alone; it now takes the exact form.
+    CowboyBingus's
+    [pull request 1161](https://github.com/trustno1-coder/VIctory-NVIDIA/pull/1161)
+    (`VICTORY_BVH_SIZE_COPY=1`) is carried. With both, the first house is no
+    longer grey and blotchy with the rays on. And
+    `VICTORY_BVH_WATCH=1` counts what the title asks its builder for (it
+    asks in Direct3D 12's own structures: in the cell, per frame, about 50
+    bottom-level structures, refits where read, and one top-level build of
+    1,800 instances).
+11. **Carried from open pull requests to that tree and measured here, with no
+    gain on this PC** (39.5 against 39.4 in the cell; 32.3 against 32.5 at
+    2560x1440): 1014 (Mikael Järvinen), 1038 (shreezzz), 394
+    (BlackBookOfficial), 1094 (Ethan Anderson). Their authors measured gains
+    on other cards and with less memory. 1093, by the same author as 1094,
+    is not carried: together with Neo's own placement of threads it stalled
+    the game here (28.6 frames a second with frames of seconds).
+
+12. **A full card frees textures again while the PC is short of memory**
+    (28 November, late;
+    [issue 7](https://github.com/KyleS98/VIctory-Neo/issues/7), reported on
+    an RX 6900 XT with 16 GB beside 32 GB of RAM). Idle textures leave the
+    card by two rules: the card's own, as it nears its limit, and one for
+    the PC's memory, which takes only textures whose title memory is no
+    longer mapped. Since pull request 394 was carried, the PC's rule was the
+    only one asked while the PC's memory was tight (under 8 GB of commit
+    left, or under a quarter of RAM): a card at its limit let nothing else
+    go, new textures waited ("no room, new textures wait" for 12 of that
+    session's 21 minutes), and walls stayed black. Both rules are asked now
+    (`VICTORY_SWEEP_BOTH=0`: as it was). Imitated here with the card's
+    budget held to 11 GB (`VICTORY_VRAM_BUDGET_MB`) and the PC's room to
+    3.7 GB (`VICTORY_HOST_ROOM_MB`, new, a test): no room in 22 of 53
+    samples and 9,500 textures waiting before; room in all 53 and 700
+    waiting after, with the cell's wall textures back.
+
+13. **Upstream's main of 29 November is in** (`f9dfb76f`, 388 commits past
+    the base before: faces that showed only eyes and teeth, the trees' culling
+    on NVIDIA cards, the title's own temporal pass as an option, a
+    mouse-and-keyboard bindings file, and much more; that tree's README has
+    them). Where Neo goes another way than that tree:
+    - **No compute program of the title is refused on an NVIDIA card.**
+      Upstream's main refuses 38 of them there since two stricter rules in
+      its translator (its pull request 43, a proof for writes to a wave's
+      shared memory, and a rule that keeps a skip around any loop): the
+      reflections' ray prepass, the temporal resolves, the particles'
+      updates, the shadows' classification. Merged as it was, rooms and
+      title cards came out white here, and with the worst of it mended the
+      sun still did not reach characters (the cell's window: no light on
+      the hair and the shoulder). Neo takes both rules back out and carries
+      aventureroestelar-source's open
+      [pull request 1504](https://github.com/trustno1-coder/VIctory-NVIDIA/pull/1504)
+      (the shader part: wave64 programs folded exactly onto 32-lane cards),
+      with which 17 of those programs have an exact form where they had an
+      approximate one. A full preload leaves no shader untranslated (6
+      before the merge).
+    - **Neo's own placement of threads stays, upstream's is off**
+      (`VICTORY_CACHE_CORES=0`, `VICTORY_SUBMIT_CORE=0`). Together they
+      stalled on a Ryzen 9 9950X3D: 31.9 frames a second with frames of up
+      to 2.2 s, and upstream's alone 8.1, where Neo's alone ran 34.9.
+    - The fix of item 12 is in this tree's shape (its sweep also has a
+      flush on F7 and F8).
+    - Of the pull requests of items 10 and 11, 394 and 1161 are upstream's
+      own now, and 1094, closed there, is no longer carried; 1014 and 1038
+      still are.
+    - Upstream leaves the reflections' miss program out for opaque and
+      transparent surfaces; that is kept here (`VICTORY_RAYMISS_KEEP=1` runs
+      it, and Neo's stand-in after it, as before the merge: 32.2 and 33.1
+      frames a second in the cell where it runs 33.5 without).
+    The prologue's cell at 2560x1440 with frame generation: 33.5 frames a
+    second in two runs (33.0 and 33.1 before), frames of 29.4 ms at the
+    median and 41.5 at the 99th percentile (30.0 and 44 to 45). Over the
+    opening and the cell its frames match the build before's as closely as
+    two runs of that build match each other.
+
+14. **For cards of 8 GB: carried, and what was measured** (29 November).
+    RomanFama592's open
+    [pull request 1944](https://github.com/trustno1-coder/VIctory-NVIDIA/pull/1944)
+    to that tree is in: past its budget the card takes no first upload of a
+    texture whose size is not known (each was weighed as one byte and always
+    fitted) nor one that only fills again what eviction just freed, and
+    render targets, depth and what shaders write are given a high residency
+    priority, so that Windows pages textures before them. Its author
+    measured 3 to 5 frames a second before and 14.9 after on an RTX 4060 Ti
+    8 GB. Here, on a 24 GB card held to a 7,062 MB budget
+    (`VICTORY_VRAM_BUDGET_MB`; nothing is paged, so only what the layer
+    puts on the card shows), it refused 9,045 such uploads in four minutes
+    where none had been, and changed no frame rate at the play settings
+    (33.1 against 33.2). It does not bring the card under that budget by
+    itself: 7,192 MB in use, 1,589 MB of it free inside texture blocks.
+    `VICTORY_TEXTURE_POOL=0` does (5,578 MB; 38.4 frames a second against
+    37.8 with the blocks, on the Series S profile at 1280x720). That switch
+    is not a default yet: it waits for a report from a card of 8 GB
+    ([issue 10](https://github.com/KyleS98/VIctory-Neo/issues/10)).
+
+15. **Keyboard and mouse for real** (29 November). The mouse aims the
+    camera directly (`VICTORY_NATIVE_MOUSE=1`: MaroonCoffee's native aiming,
+    after lyufeng000, taken from that tree and made opt-in here, with Neo's
+    key layout kept and its keys moved off Neo's own), and the game's
+    prompts show the keys that layout really uses (MMaddoux's key prompts
+    and Xiaobonor's choice of prompt art, adapted to `VICTORY_PAD_KEYS`, the
+    native mouse and the driver's seat). Played by hand; the README's
+    keyboard and mouse section has the switches.
+16. **Indirect light at its full strength, and three pull requests of
+    Melow-code's** (29 November).
+    - The title fills its environment BRDF table once, with three loops of
+      1,024 samples a pixel; a pixel program's loops are cut at 128
+      iterations here (larger caps once lost the card), so the table was
+      never written and everything lit indirectly came out at half to two
+      thirds. For those three programs the cap is 4,096
+      (`VICTORY_LONG_LOOPS`). Found and measured by gtport646
+      ([issue 3](https://github.com/KyleS98/VIctory-Neo/issues/3)). Here:
+      the cell's right wall 25.5 to 35.4 of 255 and its sheets of paper
+      26.0 to 37.0 (two runs each way, agreeing within 0.5), the bathroom
+      of the first house from 79 to 97 over the picture; no frame rate
+      changed (36.0 and 35.4 against 35.8 and 36.2 without frame
+      generation; Series S 38.5 against 38.9).
+    - [12](https://github.com/KyleS98/VIctory-Neo/pull/12): the carry of
+      `s_lshl<n>_add_u32`. [13](https://github.com/KyleS98/VIctory-Neo/pull/13):
+      BC7 dictionary indices in BCPack, as upstream has them.
+      [14](https://github.com/KyleS98/VIctory-Neo/pull/14): the wave64 fold
+      takes its branches by the wave, with nine smaller faults mended: 223
+      of the title's wave64 programs now fold exactly on a 32-lane card
+      where 213 did, none is newly refused (2,677 of 2,682 compute programs
+      translate, as before), and every one passes the DXIL validator.
+    - Tested together under one preload: the cell twice, the Series S
+      profile, the first house with its mirror, the deck. No error, nothing
+      untranslated, no green, the wall's photo in every grab.
+
+17. **Two more pull requests, and options for launchers** (29 November).
+    - [19](https://github.com/KyleS98/VIctory-Neo/pull/19) (rgroenewoudt): a
+      buffer's size is asked through a heap handle of its own, so that AMD's
+      shader compiler no longer crashes building a pipeline on an RX 9070
+      (the game stopped two seconds after its start there). Checked here on
+      an RTX 3090 Ti for what it costs the other cards: every program of the
+      title translates and validates as before, the shader tests pass, and
+      after a full preload the cell (35.6 and 36.1 frames a second against
+      36.0 and 35.4), the first house and the deck are unchanged. The fix
+      itself is its author's to confirm: no Radeon here.
+    - [18](https://github.com/KyleS98/VIctory-Neo/pull/18) (zevorn): the
+      ambient probe gather runs in groups of 64 threads. Its author measured
+      0.55 to 0.29 ms for the pass on an RTX 3060 Ti with bit-identical
+      output; here the frame rate and the picture are the same within what
+      two runs differ by.
+    - `victory play --native-mouse --keys pc`: the two keyboard and mouse
+      switches as options of their own. Launchers that work across forks
+      read `play --help` to know what a build takes
+      ([DismalWraps/VIctory-Launcher](https://github.com/DismalWraps/VIctory-Launcher)
+      does), so they can now offer both.
+    - Not merged: [16](https://github.com/KyleS98/VIctory-Neo/pull/16), a cap
+      on empty texture blocks under budget pressure. Held to a 7,062 MB
+      budget the card ends at 7,264 MB with it and 7,268 without: the
+      memory there is in blocks that are partly used, not in empty ones.
+
+18. **Why it stutters, measured** (29 November). Not a fix yet: what it is, the tools that
+    show it, and what helps today.
+    - Two lines in the log: `victory_gpu::long_frame` says, for every frame that took 1.6 times
+      the usual and 45 ms or more, what that one frame spent (copies of title memory, textures,
+      waiting for the card, copying back, the rest) with the frames before and after it; the
+      frame-times line now ends with how much one frame differs from the next on average.
+    - What they show, in the prologue's cell at 2560x1440 with DLSS Performance and FSR 3 frame
+      generation: frames are delivered unevenly. Standing still at the window one frame
+      differs from the next by 6.5 to 8.1 ms on average (median 30 to 33 ms, 99th percentile
+      52 to 67). Walking into the room and looking around, about 30 to 55 frames a minute take
+      over 50 ms, and a long frame is nearly two frames in one: about 10,400 draws where 5,000
+      to 6,200 is usual and 93 MB of title memory copied where 45 is, with a short frame (14 to
+      22 ms, few draws) often right behind it: 52, 18, 65, 18 ms. The mean rate holds at 31.
+    - What did not help (two runs each, same counts within their spread): the texture bytes
+      sent to the card held to 32 MB a frame, 14 threads for the copies in place of 8, two
+      frames in the line, a cap of 30 where the scene sustains 31, and two pacers of my own that
+      held the title's wait before each present to an even interval (not in the tree).
+    - **What helps: a cap the game can hold.** `--fps 30` at the window (it sustains 33
+      there): 1.5 ms from frame to frame, 95th percentile 35.9 ms, 99th 39.7. `--fps 28`: 1.1
+      ms there, and 3.0 to 4.1 ms looking around the room where uncapped it is 6.2 to 7.1, with
+      25 to 35 frames over 50 ms in place of 33 to 54. The cost is the rate: 28 rendered and 56
+      shown where uncapped runs 31 to 33 and 63 to 66. Uncapped the title is told to run at 60,
+      which it cannot; with a cap it is told the cap. A cap that follows what the scene holds
+      is the next step; the lumps themselves (the doubled draws and copies on a camera swing,
+      card waits of 25 to 29 ms in some frames, frames of 120 ms and more as a scene comes in)
+      are still there.
+
+19. **Memory the game does not touch goes back to Windows when the PC runs
+    short** (29 November). On the test PC the game process holds 40 GB in
+    memory at 2560x1440 with frame generation, and a play session with more
+    held by other programs ran down to 2.6 GB free and stood still for
+    16.8 s. Where the 40 GB are, read from outside the process
+    (`VirtualQueryEx`, `QueryWorkingSetEx`) and from the diagnostics build's
+    memory lines:
+
+    | What | In memory |
+    |---|---|
+    | The display driver's own shader cache files, mapped by it (`*.nvph`: one of 16 GB, one of 4 GB) | 13.1 GB |
+    | The PC's memory shared with the card (as DXGI counts it): copies of windows of title memory 5.4 GB (889 of 6 MB, of which 2.1 GB was ever asked for), the lists' scratch memory 1.0 GB, upload blocks, staging | 9.9 GB |
+    | The process heap (the title's threads and the drivers) | 3.2 GB |
+    | The layer's own allocations (1.35 GB alive in 3.0 GB committed) | 3.0 GB |
+    | The title's heaps, and its pages | 2.3 GB + 2.3 GB |
+
+    (The 168 write-combined allocations of 64 MB that the address space
+    also shows are the texture blocks: the card's memory, not the PC's.)
+
+    Most of it is not touched again. The working set emptied once from
+    outside: 40.0 GB to 2.3 GB, 3.8 GB half a minute later with the game
+    running on, the PC's available memory from 5.0 to 24.5 GB, and no frame
+    of the seconds after over 62 ms. So the layer now does that for its own
+    process when the PC has less than a tenth of its memory free (3 GB at
+    least, 8 GB at most; `VICTORY_TRIM_MB=<n>` names the line,
+    `VICTORY_TRIM=0` turns it off), on a thread of its own, no sooner than
+    half a minute after the last time. In a run it came at 6,233 MB free
+    during the opening's load: 39,740 to 5,414 MB in the working set in
+    4.9 s, 22,246 MB free after it, the process at 15.7 GB a minute later;
+    that minute had 33 frames over 50 ms and 9 over 100 ms, where three runs
+    without it had 34 to 69 and 7 to 8. What is taken stays valid: a page
+    touched again comes back, without the disk while Windows still has it.
+    The older rule (under 3 GB free: fewer textures made ahead, spare upload
+    memory let go) is still there behind it; alone it came too late.
+
+    Not done: the windows of title memory hold 2.5 times what was asked for
+    in them, and the driver's shader cache is mapped whole. Both are memory
+    the trim hands back, not memory that is no longer taken.
+
+20. **A frame rate that follows what the scene holds: `play --smooth`**
+    (29 November; `VICTORY_PACE=1`, off unless asked for). Item 18 found
+    that frames come unevenly without a cap and evenly at a fixed rate the
+    scene can hold, and that the right rate is another in every scene. With
+    `--smooth` a whole rate is held and stepped by how the frames keep it.
+    A frame is late when it took 6 % longer than the interval held; every
+    sixty frames: six in ten late at the clock's own rate, the highest whole
+    rate that leaves a tenth of room over what they took; three in ten late
+    for a rate held, one rate down (six in ten, two, or to what they took);
+    fewer than one in twelve late twice in a row, one rate up, then two,
+    then four at a time while the frames go on keeping them. A rate that
+    was late at once is not tried again for half a minute, twice as long
+    each time it fails. The title is told each rate as `--fps` tells it, by
+    its frame time in its own data (title build 1.0.2.1 only): its limiter
+    then paces the frames where they begin, which is what makes lateness
+    say something. It never goes over the rate asked for, so `--fps` still
+    caps it and a light scene runs at 60.
+
+    Measured in the prologue's cell (2560x1440, DLSS Performance, FSR 3
+    frame generation; the scripted walk back from the window with four
+    swings of the camera; builds of one evening, runs of four and a half
+    minutes):
+
+    | | Frames a second | One frame to the next | Frames over 50 ms | Long frames (1.6 times the usual) |
+    |---|---|---|---|---|
+    | Uncapped | 30.7 | 7.3 ms | 48 | 39 |
+    | `--fps 28` | 27.6 | 3.9 ms | 30 | 16 |
+    | `--smooth`, two runs | 27.4 and 29.0 | 3.4 and 4.8 ms | 25 and 46 | 14 and 34 |
+
+    About half the unevenness for 2 to 3 frames a second: what a fixed cap
+    gives where its number fits, without the number. It still hunts: 28 and
+    36 changes of rate in those two runs, between 27 and 34 a second, as
+    the camera went between the window (the scene holds 33 there) and the
+    room (31), and the second run's weaker numbers are that. To do: steadier
+    near the rate a scene holds, and rates for a 120 Hz display.
+
+    Three earlier forms did not hold, and are in the code's comment
+    (`frame.rs`, `mod follow`) with their numbers: the interval changed
+    every twelve frames by lateness and time waited, the title left at 60
+    (it swung between 16.7 and 37 ms); the scene measured for sixteen frames
+    twice a minute (the title is slow to speed up again: the cell ran at 19
+    to 26 where it holds 31); the rate made of the time the layer's side
+    works on a frame (a fifth less than the frame needs once it is held: 67
+    changes of rate in four minutes).
+
+21. **Cards of 8 GB start with settings of their own** (29 November). With
+    the defaults such a card went over its budget at the first scene change
+    and stayed there at 2 to 3 frames a second, with textures waiting as
+    blurred or black squares
+    ([issue 10](https://github.com/KyleS98/VIctory-Neo/issues/10), an RX
+    6600; [issue 23](https://github.com/KyleS98/VIctory-Neo/issues/23), an
+    RTX 5060). ItzAdoman found on the RX 6600 what changes that, and
+    measured it: 16 to 18 frames a second in chapter 1 with textures
+    loading. `victory play` now asks the card for its memory and, under
+    9,000 MB, starts with that set: `VICTORY_TEXTURE_POOL=0` (textures as
+    allocations of their own: the blocks of 64 MiB kept 1.4 to 1.7 GB free
+    inside them), `VICTORY_SLOT_EVICT=1`, `VICTORY_ALLOCATOR_TRIM=1`,
+    `VICTORY_CARD_ROOM_FOR_TARGETS_MB=256` on the Series S profile and 768
+    on Series X (it was 3,072, sized for a 1440p picture), and
+    `VICTORY_TEXTURE_ROOM_PERCENT=94` where frame generation is off.
+    `--card-mb <MB>` gives the card's memory in place of what is found (0:
+    not looked for); a saved F1 choice and `--set` still win. On the test
+    card held to a budget of 7,062 MB (Series S, DLSS off, the prologue's
+    cell):
+
+    | | Defaults before | The small card's settings |
+    |---|---|---|
+    | The card at the end | 7,420 MB (358 over) | 6,304 MB (758 under) |
+    | Free inside texture blocks | 1,375 MB | 0 |
+    | Texture copies alive | 2,794 MB | 3,313 MB |
+    | Textures waiting | 5,949 | 4,353 |
+
+    Not confirmed by me on a card of 8 GB (there is none here); cards of
+    10 GB are not included, for want of a measurement.
+
+22. **Smaller things of 29 November.**
+    - **A lock let go where the base plane is presented alone**
+      ([pull request 24](https://github.com/KyleS98/VIctory-Neo/pull/24),
+      Melow-code): where the two-plane composer could not be made, the
+      present called itself with its own lock still held and waited for
+      good; `drop` of a reference is an error in that crate from now on.
+    - **The fold's late mask joins have their values**
+      ([pull request 22](https://github.com/KyleS98/VIctory-Neo/pull/22),
+      Melow-code, a follow-up to 14): a join of numbers that only a later
+      join of lane masks reads kept a silent zero on the paths that bring
+      no value. No program of the title is known to have that shape: all
+      26,084 translate before and after, and the cell runs and looks the
+      same (33.0 and 33.1 frames a second before, 33.1 and 32.8 with it).
+      **It changes the translator's sources, so the shaders are made anew:
+      run the preload again after this one** (PRELOAD SHADERS in the F1
+      menu, or `victory.exe preload`; 20 minutes here).
+    - **The check runs green again.** Ten places clippy stopped it at had
+      come in with merged code (dead code outside the diagnostics build,
+      two functions with many arguments, test lines); every pull request
+      showed a red check for them.
+    - **The sweep of every second says when it holds a frame up** (a line
+      of the long frames' kind from 8 ms). In a run of four and a half
+      minutes on the test PC: 7 times, 8 to 34 ms, nearly all of it letting
+      go of host copies of textures. That tree's open pull request 3502
+      measures 23 ms on average for the same sweep on an RTX 4070 SUPER and
+      brings it to 2; not carried yet.
+    - **One program behind a room at 6 to 12 frames a second**
+      ([issue 25](https://github.com/KyleS98/VIctory-Neo/issues/25),
+      thefrenchwickler, RTX 4090): the particles' light atlas
+      (`ptfx_CS_lightAtlas_Sprite`, `2561af9577c47289`; folded wave64, 100
+      wave-wide branches on lane masks, 88 KB of code), one dispatch of
+      which held the card for up to 141 ms in a bar. Named in
+      `VICTORY_LEAVE_OUT` beside the two left out already, that room ran at
+      24 to 25. In the prologue's cell, where it is bound too, leaving it
+      out changes nothing: 33.2 and 33.3 frames a second against 33.0 and
+      33.1, the still picture within what two runs of one build differ by.
+      Not in the default list yet: what the room's lit particles look like
+      without it is not established, and the program wants to be made
+      cheaper, not dropped.
+    - **What the lumps on a swing of the camera are.** Of 163 long frames
+      in the cell's room, 105 had the copies of title buffers at 20 ms or
+      more (100 to 200 MB brought up to date in one frame, where 46 MB is
+      usual), 39 waited 12 ms or more for the card, 16 spent 12 ms or more
+      on textures. The thread that prepares the card's work is busy 32.7 ms
+      of a 34 ms frame with about eleven submissions waiting behind it, so
+      whatever a swing adds comes out as late frames. That tree merged ten
+      changes to this path on 29 November (its pull requests 2854, 2814,
+      2971, 2604, 2530, 2509, 2116, 2607, 2834, 2795); four apply to Neo
+      as they are and six build on code Neo does not have. Not carried in
+      this round: it is the next thing to do for the swings.
+
+**What else was measured** for speed on 28 November, method by method, with
+frame times: [docs/speed-methods.md](speed-methods.md). In short: on
+this PC the frame is no longer the card's (half the pixels to draw changes
+nothing) but the title's own main thread and the layer's thread that
+prepares the card's work, and where the threads run is worth more than any
+switch (nothing pinned: 34.8; as shipped: 39.4).
+
+23. **More on the memory, and where a frame goes on the card** (30
+    November). The console this title was made for has 16 GB for everything;
+    here the process held 40. What of that is the title, what a PC needs
+    beside it, and what is neither:
+
+    - **The title itself is about 11 GB** (its heaps 5 GB, its page pool
+      6 GB), as on the console.
+    - **A PC needs a second copy of what the card reads**: the console's
+      memory is one, the card reads the title's memory where it lies; a PC's
+      card has its own. That is the textures on the card (9 GB of its 14)
+      and 6 GB of the PC's memory shared with it for buffers.
+    - **The rest is neither.** 13 GB are the display driver's shader cache
+      files, read once at the start and kept. They are large because the
+      translated programs are: NVIDIA's `DXCache` folder holds 57 GB on the
+      test PC, about 41 GB of it this title's (16 GB and 4 GB mapped while
+      it plays; nine files of 2 GB and three of 1 GB from the preload).
+      Then the heaps of the process and of the layer (6 GB; the layer's
+      half of it holds 1.35 GB alive), and windows of title memory 2.5
+      times what is read in them.
+
+    What was tried on it:
+
+    - **The driver's files taken out of the process by themselves**
+      (`VICTORY_CACHE_FILES=1`, off unless asked for): 33,049 to 27,144 MB
+      in one run, 16,555 to 737 MB in another, in under a second on a thread
+      of its own and with nothing written anywhere, for they are unchanged
+      pages of a file. Three runs with a pass every 6 s (111 passes) had the
+      frames as without. It is off by default for one run of seven: its game
+      stood still 7 s after its only pass and the title ended itself, as it
+      does after any long stall. That end is in 3 of 363 runs of those two
+      days, on builds without this too, so it is most likely chance; it is
+      not known. Windows takes these pages first when memory runs short
+      (item 19 does it for the whole process), so nothing is lost by
+      waiting for more runs.
+    - **Windows of title memory on a finer grid** (`VICTORY_WINDOW_KB=1024`,
+      with and without `VICTORY_WINDOW_TAILS=1`): worse. 40.2 and 42.1 GB
+      committed where the default has 33: the smaller windows are cut from
+      blocks of 64 MiB (88 of them against 13) and the large ones stay.
+    - **The working set emptied whenever allowed** (every 30 s;
+      `VICTORY_TRIM_MB=60000`): the process between 2 and 17 GB for the
+      whole run, 6.4 ms from one frame to the next and 58 frames over 50 ms
+      where the same build without has 7.2 ms and 47. So whoever wants the
+      process small at all times can raise `VICTORY_TRIM_MB` (20000: handed
+      back whenever the PC has less than 20 GB free). (This said at first
+      that Windows then writes some 16 GB to the page file in a session.
+      Measured the day after, it does not: item 24.)
+
+    **Where a frame's time on the card goes** (the diagnostics build's
+    timing run, every command timed by itself, in the prologue's cell,
+    scene 1280x720): 24.7 ms a frame in about 6,400 commands. 11.6 ms in
+    3,870 indirect draws, 9.1 ms in 2,030 compute dispatches, 2.0 ms in 380
+    mesh draws, 1.1 ms in 74 alias copies, 0.7 ms in 187 plain draws. The
+    heaviest single command takes 1.7 ms; 1,005 kinds of command are named.
+    So the card needs 25 ms for a frame, the thread that prepares its work
+    another 25 beside it (item 22), and neither has one thing to take out:
+    it is the count of small commands, each of which the console's own
+    graphics code runs for next to nothing. (One room is the exception, a
+    bar where one program takes up to 141 ms: item 22, issue 25.) What
+    helps from here is fewer and cheaper commands: draws and dispatches
+    joined, and less waiting between dispatches that write.
+
+24. **The game's memory handed back by its size, a launch that stood still
+    and why, and what a smaller PC needs** (30 November). The whole account,
+    with the numbers and how each was measured, is
+    [docs/memory.md](memory.md). In short:
+
+    - **`victory play` hands back what the game does not touch whenever it
+      holds more than 20 GB** (two fifths of the PC's memory on a smaller PC;
+      `--keep-memory` leaves it to when the PC runs short, as item 19 does
+      it). 6 to 16 GB in memory where it was 40. In the ten seconds after a
+      hand-back in the cell there were 2 to 6 frames over 50 ms, where the
+      ten seconds before had 9 to 17. Windows keeps what it is handed in
+      memory until something else wants the room: the page file's use did
+      not move through these runs (2,031 to 2,051 MB before, during, after).
+    - **Stand-ins for smaller PCs** (most of this PC's memory locked away):
+      with 26 GB free at the start, a 32 GB PC, the heaviest settings ran at
+      32 to 33 frames a second as with 64 GB, free memory at 263 MB once
+      while the world loaded and one hand-back later at 8 GB. With 12 to
+      13 GB free, a 16 GB PC, the Series S profile ran the opening and the
+      cell at 37.7 frames a second (36.6 with all the memory), free memory
+      down to 144 MB, five hand-backs; the Series X profile does not fit.
+      A real 16 GB PC with a page file of 24 GB ran out of commit after 1 to
+      3 minutes of chapter 1
+      ([issue 26](https://github.com/KyleS98/VIctory-Neo/issues/26),
+      Anxwiety, RTX 4060 Ti): the process commits 25 GB on Series S and 33
+      on Series X, and the hand-back frees memory, not commit.
+    - **A launch that stood still about 100 s in, and the title ending
+      itself after it** (`+0x23cf683`). `victory play` now prints where
+      every thread is when no frame has begun for ten seconds
+      (`VICTORY_STALL_STACKS=0`: not). The first one caught: a thread of
+      Direct3D's inside NVIDIA's `NvMemMapStoragex.dll`, the driver's store
+      of compiled programs in mapped files, holding the driver's lock, with
+      thirteen pipeline threads and one that translates a list waiting for
+      it. 2 of some 340 runs before did this, and 3 of some 35 in which the
+      working set, the driver's files with it, had been emptied in the first
+      minute and a half. So nothing is taken out of the process while
+      pipelines are made: for its size after a minute without one, when the
+      PC is short after ten seconds, or at once below a third of the line.
+    - **Render target aliasing and lazily made depth twins are off by
+      default**, as that tree has had them since its commit `4ffb47bb`
+      (they left blocks of stale content; `VICTORY_ALIAS_TARGETS=1` and
+      `VICTORY_LAZY_TWINS=1` turn them on). Neo had carried the first form
+      of both with item 14, on.
+    - **Four of that tree's merges on the write watch and the copies**,
+      which apply as they are: refused ranges not asked of the kernel again
+      for 64 frames (its pull request 2834, 101Leafy), copy ranges made of
+      runs of written page parts (2971, Brazzo978), a query for newer
+      writes that copies no page records (2795, ghptc), and copies under
+      1 KiB by SSE2 moves (2116, OGShotz, for Zen 2). On the test PC the
+      walk came out as before with them (7.4 ms from one frame to the next,
+      57 frames over 50 ms; without, 7.1 to 7.9 and 60 to 66).
+    - **The swings of the camera, further.** A long frame's copies are not
+      copies made anew: of 114 MB in such a frame 5 MB were ranges copied
+      whole, 71 MB were parts of 70 ranges of 256 KiB and more that the
+      title had written, and 39 MB smaller ones; the largest is always the
+      same buffer of 182 MB, of which 7 to 29 MB are written in a frame.
+      Nor is it the line of submissions: 8, 16 and 32 in it gave 7.0, 7.1
+      and 6.9 ms from one frame to the next, where 64 gives 7.1 to 7.9. So
+      the title writes two and a half times the memory in those frames and
+      each megabyte costs what it always costs. `--smooth` evens that out
+      (item 20); making the megabyte cheaper is what is left.
+    - **The page file.** Neo makes none and removes none: what the game
+      committed is given back by Windows when it ends (37.5, 67.8 and 37.7 GB
+      committed in all before, during and after a run). The file's size is a
+      Windows setting.
+
+25. **The hand-backs are low-memory mode, and off where the game fits**
+    (30 November, later). Item 24 had `victory play` hand the game's
+    untouched memory back on every PC. It is an experimental mode now: on by
+    itself where less than 48 GiB of memory is installed (the process holds
+    up to 40 GB; the stand-ins for 16 and 32 GB PCs did not get through the
+    world's load without it), off above, where the game fits and taking its
+    memory out can only cost. `victory play --low-memory`
+    (`VICTORY_LOW_MEMORY=1`) asks for it anywhere, `--keep-memory` (`0`) turns
+    it off anywhere, and the log's first lines say which it is and why. Both
+    hand-backs go with the mode, the one of item 19 for a PC that runs short
+    too; a line given outright (`VICTORY_TRIM_MB`, `VICTORY_TRIM_SET_MB`) is
+    still an ask of its own. On the test PC of 64 GB: off as it starts, no
+    hand-back, 32.9 frames a second in the cell, the process at 42 GB; with
+    `--low-memory`, on, one hand-back, 32.9.
+
+26. **The hand-backs are on by default again, on every PC** (30 November,
+    later still). Item 25 had them on by themselves only where less than
+    48 GiB of memory is installed. That rule went by the wrong number: the
+    session that stood still for 17 seconds (item 19) was on a PC of 64 GB
+    with other programs open, and with item 25 that PC had no hand-back at
+    all. Both lines go by what is free and what is held at the time, so they
+    do nothing on a PC that has the room and act on one that does not,
+    whatever is installed. `victory play --keep-memory`
+    (`VICTORY_LOW_MEMORY=0`) turns them off; `--low-memory` is still taken
+    and is the default. In the cell they cost nothing measured (32.9 frames
+    a second on and off). What stays open is item 24's: memory taken out
+    while the display driver makes pipelines made a launch that stands still
+    more likely, and the wait that avoids it has few runs behind it yet.
+
+27. **Frame generation without DLSS: `play --fsr <mode>`** (30 November;
+    experimental). FSR 3 frame generation ran only together with DLSS here,
+    so a Radeon, an Arc or a GTX had none (issue 10). Two things from other
+    trees change that. Upstream's c2717306 (AwkGrep256, after Marvisak's pull
+    request 2751 there) serves the title's FidelityFX calls with AMD's own
+    upscaler for PCs (`amd_fidelityfx_upscaler_dx12.dll`), for FSR 4 frame
+    generation on the Series X profile: carried as it is (`--fg-type fsr4`;
+    FSR 4 needs a card whose driver gives it, and was not run here).
+    caiocpl/victory-low-end runs FSR 3 frame generation on that upscaler on a
+    Radeon RX 7600. Neo's own part joins the two: with `VICTORY_PC_FSR=1`
+    the layer no longer holds FSR 3 frame generation back for want of DLSS,
+    makes it ready once the upscaler has loaded, and takes the title's
+    FidelityFX path at the mode's scale on the Series S profile too, as it
+    does for DLSS (`VICTORY_PC_FSR_S=0`: not). `victory play --fsr
+    <native|quality|balanced|performance|ultraperformance>` asks for it and
+    leaves DLSS out; `get-fsr` fetches the upscaler with AMD's other two
+    files (85 MB in all, checked against the SHA-256 of the copies tested;
+    the first-start offer for FSR 3 with DLSS still fetches only its two).
+    Where DLSS runs, nothing changes: the upscaler is used only when DLSS
+    does not run. Measured on the RTX 3090 Ti in the cell, DLSS left out as
+    a stand-in for a card without it, two runs each (one by switches, one by
+    `--fsr`): 2560x1440 from 1280x720, 34.3 and 34.5 frames a second
+    rendered, 69 shown (DLSS with FSR 3 on the same builds: 33.2 and 33.1);
+    Series S profile at the quality scale, 36.5 and 37.3, 73 to 75 shown
+    (DLSS: 37.0). No errors, nothing stood still, and in the cell a part of
+    a screenshot differs from the DLSS run's by 16 levels at most (two DLSS
+    runs differ by up to 22). Not run on a Radeon or an Arc: that is the next thing to
+    find out, from their owners. The F1 menu still shows DLSS as off and the
+    Series S scene as 720 with it, whatever `--fsr` set.
+
+Tried on 30 November and left out, for no gain measured: **a cap on the size
+of textures on the card** (`VICTORY_TEXTURE_MAX`, from caiocpl/victory-low-end,
+there after hexnomad, RAZDA4A and Belobug: the largest levels of a colour
+texture are not kept on the card). In the prologue's cell on the stand-in for
+an 8 GB card: without it 38.7 frames a second with 6,135 MB of the card in
+use; capped at 1024 texels, 38.5 and 6,219 MB (94 copies capped, about 213 MB
+left out); at 2048, 38.3 and 6,317 MB (no copy capped). The texture queue
+fills the card's room with other textures either way, and as many waited. It
+may do more in the open world, where owners of 8 GB cards see textures wait,
+which the scripted run here does not reach: it is kept on the branch
+`texture-max` (`play --texture-max 1024`) for whoever can measure there.
+
+28. **Every option of `play` and its values in the README; the Series S
+    profile no longer starts with a scene as large as its picture** (30
+    November). The README said `--fsr <mode>` without saying what a mode
+    is. It now has a section, "Launch options": each option with every value
+    it takes, the modes of `--dlss` and `--fsr` with the scene's size on
+    each profile, which upscaler goes with which frame generation, the
+    other commands, and that what the F1 menu saved wins over the command
+    line. `play --help` spells the modes out too. For that table every
+    `--fsr` mode was run on both profiles with FSR 3 frame generation (the
+    cell, RTX 3090 Ti, DLSS left out; rendered frames a second): Series S
+    quality 36.5 to 37.7, balanced 39.0, performance 39.8, ultra performance
+    41.4; Series X at 2560x1440 native 24.6, quality 31.4, balanced 33.2,
+    performance 34.3 and 34.5, ultra performance 37.5; and AMD's upscaler
+    with no frame generation, 38.3 (Series S, quality) and 37.2 (Series X,
+    performance). One did not run: on the Series S profile `--fsr native`
+    stopped the title at its start, 0x80000003 at +0x2219650, three of
+    three starts, and so did `--dlss dlaa` there, on this build and on the
+    one before `--fsr` (36f19a2c), although the F1 menu offers it as
+    "1920X1080 (DLAA)". The launcher now answers quality (1280x720, the
+    game's own scene) wherever the Series S profile is asked for the full
+    size, by an option or by the saved menu, and prints a line saying so;
+    `--set VICTORY_S_FULL_SCENE=1` leaves it as asked, for a PC where it
+    does run. The menu still lists the row; choosing it gives 720 at the
+    next start. Why the title stops there was not looked into.
+
+Tried on 28 November and left out, for no gain measured: asking the write
+tracker about a submission's memory on a helper thread beside its start
+(view memory and the kernel's part), reading the pages' last writes with no
+lock, leaving out a barrier's wait where no shader ran since the one before
+(67 of 694 a frame), `VICTORY_GUARD_HOT`, a core of its own for the
+preparing thread, two frames in the line in place of one, more submissions
+joined into one (it seemed to bring the dark patch more often: 3 runs of 5).
+
+Also in the tree, off by default: `VICTORY_GUARDS_SPIN=<microseconds>`, a
+shorter wait on the write tracker's lock. A profile had the thread that
+prepares the card's work asleep behind that lock 2 ms of every 32 ms frame.
+With the switch at 40 that thread's time fell by 2 ms in one pair of runs
+and by nothing in another, and the frame rate did not move in either: the
+graphics card is as close to its limit as that thread is. It is there for
+whoever measures on a faster card.
+
+Found with the tree's own tools: its frame line and timing run, its sampling
+profiler, and A/B switches that flip while the game runs.
